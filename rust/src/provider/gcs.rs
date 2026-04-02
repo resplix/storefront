@@ -46,7 +46,6 @@ impl StorageProvider for GCSClient {
     async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<()> {
         let chunk_size = self.config.chunk_size_mb as usize * 1024 * 1024;
         let mut buffer = BytesMut::with_capacity(chunk_size);
-        let key = format!("{}/{}", self.config.folder_prefix, path);
 
         let mut reader = data;
         while let Ok(n) = reader.read_buf(&mut buffer) {
@@ -54,7 +53,7 @@ impl StorageProvider for GCSClient {
         }
 
         let media = Media {
-            name: key.into(),
+            name: path.to_string(),
             content_type: "application/octet-stream".into(),
             content_length: Some(buffer.len() as u64),
         };
@@ -77,19 +76,23 @@ impl StorageProvider for GCSClient {
     }
 
     async fn download(&self, object_name: &str) -> Result<Vec<u8>> {
-        let key = self.get_full_key(object_name);
         self.client.download_object(
             &google_cloud_storage::http::objects::get::GetObjectRequest {
                 bucket: self.config.bucket_name.clone(),
-                object: key,
+                object: object_name.to_string(),
                 ..Default::default()
             },
             &Range::default(),
         ).await.context("Failed to download from GCS")
     }
 
-    async fn delete(&self, path: &str) -> Result<()> {
-        // TODO: Implement GCS delete
+    async fn delete_object(&self, path: &str) -> Result<()> {
+        let key = self.get_full_key(object_name);
+        self.client.delete_object(&google_cloud_storage::http::objects::delete::DeleteObjectRequest {
+            bucket: self.config.bucket_name.clone(),
+            object: key,
+            ..Default::default()
+        }).await.context("Failed to delete GCS object")?;
         Ok(())
     }
 
