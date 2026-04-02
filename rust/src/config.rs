@@ -1,0 +1,77 @@
+//! Configuration for Storefront clients.
+
+use serde::{Deserialize, Serialize};
+
+/// Provider type.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    R2,
+    GCS,
+    S3,
+    Local,
+}
+
+impl AsRef<str> for Provider {
+    fn as_ref(&self) -> &'static str {
+        match self {
+            Provider::R2 => "r2",
+            Provider::GCS => "gcs",
+            Provider::S3 => "s3",
+            Provider::Local => "local",
+        }
+    }
+}
+
+/// Client configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Config {
+    /// Provider type
+    pub provider: Provider,
+
+    /// Bucket name
+    pub bucket: String,
+
+    /// Credentials (provider-specific)
+    #[serde(default)]
+    pub credentials: serde_json::Value,
+
+    /// Optional region
+    #[serde(default)]
+    pub region: Option<String>,
+
+    /// Optional endpoint URL (for custom S3-compatible services)
+    #[serde(default)]
+    pub endpoint: Option<String>,
+}
+
+impl Config {
+    /// Create a new configuration.
+    pub fn new(provider: Provider, bucket: impl Into<String>) -> Self {
+        Config {
+            provider,
+            bucket: bucket.into(),
+            credentials: serde_json::json!({}),
+            region: None,
+            endpoint: None,
+        }
+    }
+
+    /// Set credentials from JSON value.
+    pub fn with_credentials(mut self, credentials: serde_json::Value) -> Self {
+        self.credentials = credentials;
+        self
+    }
+
+    /// Set region.
+    pub fn with_region(mut self, region: impl Into<String>) -> Self {
+        self.region = Some(region.into());
+        self
+    }
+
+    /// Set endpoint.
+    pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
+        self.endpoint = Some(endpoint.into());
+        self
+    }
+}
