@@ -1,9 +1,10 @@
 //! Storefront client for unified storage operations.
 
-use crate::config::Config;
+use crate::config::{Config, Provider, GcsBackend};
 use crate::error::Result;
 use crate::path::{Category, PathResolver, DefaultResolver};
 use crate::presign::PresignedUrl;
+use crate::provider::{StorageProvider, S3Provider, S3ProviderOptions, R2Provider, GCSProvider, GcsNativeProvider};
 use std::io::Read;
 use std::sync::Arc;
 
@@ -11,26 +12,70 @@ use std::sync::Arc;
 pub struct Client {
     config: Config,
     path_resolver: Arc<dyn PathResolver>,
-    // Provider will be stored here when implementations complete
+    provider: Box<dyn StorageProvider>,
 }
 
 impl Client {
     /// Create a new Storefront client.
-    pub fn new(config: Config) -> Self {
-        Client {
+    pub async fn new(config: Config) -> Result<Self> {
+        let provider: Box<dyn StorageProvider> = match config.provider {
+            Provider::S3 => {
+                let endpoint = config.endpoint.clone().unwrap_or_else(|| "".to_string());
+                Box::new(S3Provider::new(S3ProviderOptions {
+                    endpoint,
+                    region: config.region.clone().unwrap_or_else(|| "us-east-1".to_string()),
+                    bucket: config.bucket.clone(),
+                    access_key: config.credentials["access_key"].as_str().unwrap_or("").to_string(),
+                    secret_key: config.credentials["secret_key"].as_str().unwrap_or("").to_string(),
+                    force_path_style: true,
+                }).await?)
+            }
+            Provider::R2 => {
+                let account_id = config.credentials["account_id"].as_str().unwrap_or("");
+                let access_key = config.credentials["access_key"].as_str().unwrap_or("");
+                let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
+                Box::new(R2Provider::new(account_id, &config.bucket, access_key, secret_key).await?)
+            }
+            Provider::GCS => {
+                if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
+                    let credentials_file = config.credentials["credentials_file"].as_str();
+                    Box::new(GcsNativeProvider::new(&config.bucket, credentials_file).await?)
+                } else {
+                    let access_key = config.credentials["access_key"].as_str().unwrap_or("");
+                    let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
+                    Box::new(GCSProvider::new(&config.bucket, access_key, secret_key).await?)
+                }
+            }
+            Provider::Local => {
+                // Local provider not implemented yet
+                Box::new(S3Provider::new(S3ProviderOptions {
+                    endpoint: "http://localhost:9000".to_string(),
+                    region: config.region.clone().unwrap_or_else(|| "local".to_string()),
+                    bucket: config.bucket.clone(),
+                    access_key: config.credentials["access_key"].as_str().unwrap_or("").to_string(),
+                    secret_key: config.credentials["secret_key"].as_str().unwrap_or("").to_string(),
+                    force_path_style: true,
+                }).await?)
+            }
+        };
+
+        Ok(Client {
             config,
             path_resolver: Arc::new(DefaultResolver),
-        }
+            provider,
+        })
     }
 
     /// Create a client with a custom path resolver.
     pub fn with_resolver(
         config: Config,
         resolver: Arc<dyn PathResolver>,
+        provider: Box<dyn StorageProvider>,
     ) -> Self {
         Client {
             config,
             path_resolver: resolver,
+            provider,
         }
     }
 
@@ -46,26 +91,22 @@ impl Client {
 
     /// Upload data to storage.
     pub async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String> {
-        // TODO: Route to appropriate provider based on config.provider
-        Ok(format!("uploaded://{}", path))
+        self.provider.upload(path, data).await
     }
 
     /// Download data from storage.
     pub async fn download(&self, path: &str) -> Result<Vec<u8>> {
-        // TODO: Route to appropriate provider
-        Ok(Vec::new())
+        self.provider.download(path).await
     }
 
     /// Delete data from storage.
     pub async fn delete(&self, path: &str) -> Result<()> {
-        // TODO: Route to appropriate provider
-        Ok(())
+        self.provider.delete(path).await
     }
 
     /// Check if an object exists.
     pub async fn exists(&self, path: &str) -> Result<bool> {
-        // TODO: Route to appropriate provider
-        Ok(false)
+        self.provider.exists(path).await
     }
 
     /// Generate a presigned URL for temporary access.
@@ -75,9 +116,9 @@ impl Client {
         method: &str,
         expires_in: u64,
     ) -> Result<PresignedUrl> {
-        // TODO: Route to appropriate provider
+        let url = self.provider.presign_url(path, method, expires_in).await?;
         Ok(PresignedUrl {
-            url: format!("https://example.com/{}", path),
+            url,
             expires_at: chrono::Utc::now() + chrono::Duration::seconds(expires_in as i64),
         })
     }
