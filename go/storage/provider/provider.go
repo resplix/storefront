@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Mwangi-Derrick/storefront/go/storage"
+	 "cloud.google.com/go/storage"
 )
 
 // Provider interface for storage implementations

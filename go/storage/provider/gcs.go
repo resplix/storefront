@@ -10,16 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"cloud.google.com/go/storage"
-	"github.com/Mwangi-Derrick/storefront/go/storage"
+	gcs_storage "cloud.google.com/go/storage"
 	"google.golang.org/api/option"
 )
 
 // GCSProvider implements Google Cloud Storage
 type GCSProvider struct {
-	client      *storage.Client
+	client      *gcs_storage.Client
 	bucketName  string
-	bucket      *storage.BucketHandle
+	bucket      *gcs_storage.BucketHandle
 	projectID   string
 	chunkSizeMB int
 }
@@ -45,7 +44,7 @@ func NewGCSProvider(ctx context.Context, cfg GCSConfig) (*GCSProvider, error) {
 	}
 	
 	// Create GCS client
-	client, err := storage.NewClient(ctx, clientOpts...)
+	client, err := gcs_storage.NewClient(ctx, clientOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create GCS client: %w", err)
 	}
@@ -138,7 +137,7 @@ func (p *GCSProvider) UploadFile(ctx context.Context, path string, data io.Reade
 	
 	// Make object public if requested
 	if public {
-		if err := obj.ACL().Set(ctx, storage.AllUsers, storage.RoleReader); err != nil {
+		if err := obj.ACL().Set(ctx, gcs_storage.AllUsers, gcs_storage.RoleReader); err != nil {
 			return "", fmt.Errorf("failed to set public ACL: %w", err)
 		}
 	}
@@ -192,7 +191,7 @@ func (p *GCSProvider) Delete(ctx context.Context, path string) error {
 	
 	if err := obj.Delete(ctx); err != nil {
 		// Check if object doesn't exist
-		if errors.Is(err, storage.ErrObjectNotExist) {
+		if errors.Is(err, gcs_storage.ErrObjectNotExist) {
 			return nil // Already deleted, return success
 		}
 		return fmt.Errorf("failed to delete object: %w", err)
@@ -204,7 +203,7 @@ func (p *GCSProvider) Delete(ctx context.Context, path string) error {
 // DeletePrefix deletes all objects with a given prefix
 func (p *GCSProvider) DeletePrefix(ctx context.Context, prefix string) error {
 	prefix = strings.TrimPrefix(prefix, "/")
-	query := &storage.Query{Prefix: prefix}
+	query := &gcs_storage.Query{Prefix: prefix}
 	
 	iter := p.bucket.Objects(ctx, query)
 	
@@ -237,7 +236,7 @@ func (p *GCSProvider) Exists(ctx context.Context, path string) (bool, error) {
 	
 	_, err := obj.Attrs(ctx)
 	if err != nil {
-		if errors.Is(err, storage.ErrObjectNotExist) {
+		if errors.Is(err, gcs_storage.ErrObjectNotExist) {
 			return false, nil
 		}
 		return false, fmt.Errorf("failed to check object existence: %w", err)
@@ -247,7 +246,7 @@ func (p *GCSProvider) Exists(ctx context.Context, path string) (bool, error) {
 }
 
 // PresignURL generates a presigned URL for GCS
-func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*storage.PresignedURL, error) {
+func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*gcs_storage.PresignedURL, error) {
 	objectName := strings.TrimPrefix(path, "/")
 	
 	// Validate method
@@ -262,8 +261,8 @@ func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expir
 	}
 	
 	// Create signed URL options
-	opts := &storage.SignedURLOptions{
-		Scheme:  storage.SigningSchemeV4,
+	opts := &gcs_storage.SignedURLOptions{
+		Scheme:  gcs_storage.SigningSchemeV4,
 		Method:  method,
 		Expires: time.Now().Add(expires),
 	}
@@ -279,7 +278,7 @@ func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expir
 		return nil, fmt.Errorf("failed to generate signed URL: %w", err)
 	}
 	
-	return &storage.PresignedURL{
+	return &gcs_storage.PresignedURL{
 		URL:       url,
 		ExpiresAt: opts.Expires,
 		Method:    method,
@@ -319,7 +318,7 @@ func (p *GCSProvider) GetMetadata(ctx context.Context, path string) (map[string]
 // ListObjects lists objects in bucket with optional prefix
 func (p *GCSProvider) ListObjects(ctx context.Context, prefix string) ([]string, error) {
 	prefix = strings.TrimPrefix(prefix, "/")
-	query := &storage.Query{
+	query := &gcs_storage.Query{
 		Prefix: prefix,
 		// Add Versioning: false if you don't want to see generations
 	}
@@ -356,7 +355,7 @@ func (p *GCSProvider) CopyObject(ctx context.Context, srcPath, dstPath string, d
 	}
 	
 	// If copying to different bucket, get the appropriate client
-	var dstObj *storage.ObjectHandle
+	var dstObj *gcs_storage.ObjectHandle
 	if dstBucketName == p.bucketName {
 		dstObj = p.bucket.Object(dstPath)
 	} else {
@@ -379,11 +378,11 @@ func (p *GCSProvider) SetObjectACL(ctx context.Context, path string, public bool
 	obj := p.bucket.Object(objectName)
 	
 	if public {
-		if err := obj.ACL().Set(ctx, storage.AllUsers, storage.RoleReader); err != nil {
+		if err := obj.ACL().Set(ctx, gcs_storage.AllUsers, gcs_storage.RoleReader); err != nil {
 			return fmt.Errorf("failed to make object public: %w", err)
 		}
 	} else {
-		if err := obj.ACL().Delete(ctx, storage.AllUsers); err != nil {
+		if err := obj.ACL().Delete(ctx, gcs_storage.AllUsers); err != nil {
 			return fmt.Errorf("failed to make object private: %w", err)
 		}
 	}

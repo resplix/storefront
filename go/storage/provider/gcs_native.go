@@ -7,7 +7,6 @@ import (
 	"time"
 
 	gcs_storage "cloud.google.com/go/storage"
-	"github.com/Mwangi-Derrick/storefront/go/storage"
 	"google.golang.org/api/option"
 )
 
@@ -65,7 +64,7 @@ func (p *GCSNativeProvider) Delete(ctx context.Context, path string) error {
 func (p *GCSNativeProvider) Exists(ctx context.Context, path string) (bool, error) {
 	_, err := p.client.Bucket(p.bucket).Object(path).Attrs(ctx)
 	if err != nil {
-		if err == storage.ErrObjectNotExist {
+		if err == gcs_storage.ErrObjectNotExist {
 			return false, nil
 		}
 		return false, err
@@ -73,7 +72,7 @@ func (p *GCSNativeProvider) Exists(ctx context.Context, path string) (bool, erro
 	return true, nil
 }
 
-func (p *GCSNativeProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*storage.PresignedURL, error) {
+func (p *GCSNativeProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*gcs_storage.PresignedURL, error) {
 	// TODO: implement object signed URL generation with google cloud storage.
 	return nil, fmt.Errorf("gcs native presign url not yet implemented")
 }

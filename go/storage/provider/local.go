@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 	"time"
-
-	"github.com/Mwangi-Derrick/storefront/go/storage"
+    "cloud.google.com/go/storage"
+	//"github.com/Mwangi-Derrick/storefront/go/storage"
 )
 
 // LocalProvider implements local filesystem storage for development
