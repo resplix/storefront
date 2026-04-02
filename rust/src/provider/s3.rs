@@ -1,56 +1,144 @@
-//! Amazon S3 provider implementation.
+//! S3-compatible provider implementation (AWS S3, Cloudflare R2, GCS-HMAC, MinIO).
 
 use async_trait::async_trait;
-use std::io::Read;
+use aws_config::meta::region::RegionProviderChain;
+use aws_config::Credentials;
+use aws_config::retry::RetryConfig;
+use aws_sdk_s3::client::Client as S3Client;
+use aws_sdk_s3::config::Builder as S3ConfigBuilder;
+use aws_sdk_s3::types::ByteStream;
+use std::io::{Read, Seek};
+use tokio_util::io::ReaderStream;
+
 use crate::error::Result;
 use super::StorageProvider;
 
-/// Amazon S3 storage provider.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// Config for S3-compatible provider.
 pub struct S3Provider {
-    pub enabled: bool,
-    pub account_id: String,
-    pub access_key_id: String,
-    pub secret_access_key: String,
-    pub bucket_name: String,
-    pub folder_prefix: String,
-    pub endpoint: Option<String>,
-    pub region: String,
-    pub chunk_size_mb: i32,
+    client: S3Client,
+    bucket: String,
 }
+
+#[derive(Debug, Clone)]
+pub struct S3ProviderOptions {
+    pub endpoint: String,
+    pub region: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+    pub force_path_style: bool,
+}
+
+impl S3Provider {
+    pub async fn new(opts: S3ProviderOptions) -> Result<Self> {
+        let region_provider = RegionProviderChain::first_try(opts.region.clone());
+
+        let shared_config = aws_config::from_env()
+            .region(region_provider)
+            .credentials_provider(Credentials::new(
+                opts.access_key,
+                opts.secret_key,
+                None,
+                None,
+                "static"
+            ))
+            .retry_config(RetryConfig::standard())
+            .endpoint_url(opts.endpoint)
+            .load()
+            .await;
+
+        let s3_config = S3ConfigBuilder::from(&shared_config)
+            .force_path_style(opts.force_path_style)
+            .build();
+
+        let client = S3Client::from_conf(s3_config);
+
+        Ok(Self {
+            client,
+            bucket: opts.bucket,
+        })
+    }
+}
+
 #[async_trait]
 impl StorageProvider for S3Provider {
-    async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String> {
-        // TODO: Implement S3 upload
-        Ok(format!("s3://{}", path))
+    async fn upload(&self, path: &str, mut data: Box<dyn Read + Send>) -> Result<String> {
+        let mut buffer = Vec::new();
+        data.read_to_end(&mut buffer)
+            .map_err(|err| crate::error::Error::Provider(format!("read to end failed: {}", err)))?;
+
+        let body = ByteStream::from(buffer);
+
+        self.client
+            .put_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .body(body)
+            .send()
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("upload failed: {}", err)))?;
+
+        Ok(path.to_string())
     }
 
     async fn download(&self, path: &str) -> Result<Vec<u8>> {
-        // TODO: Implement S3 download
-        Ok(Vec::new())
+        let output = self.client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
+
+        let bytes = output.body.collect().await
+            .map_err(|err| crate::error::Error::Provider(format!("download collect failed: {}", err)))?;
+
+        Ok(bytes.into_bytes().to_vec())
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        // TODO: Implement S3 delete
+        self.client
+            .delete_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("delete failed: {}", err)))?;
+
         Ok(())
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
-        // TODO: Implement S3 exists check
-        Ok(false)
+        match self.client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+        {
+            Ok(_) => Ok(true),
+            Err(e) => {
+                let s = e.to_string();
+                if s.contains("NotFound") || s.contains("404") {
+                    Ok(false)
+                } else {
+                    Err(crate::error::Error::Provider(format!("exists check failed: {}", e)))
+                }
+            }
+        }
     }
 
-    async fn presign_url(
-        &self,
-        path: &str,
-        method: &str,
-        expires_in: u64,
-    ) -> Result<String> {
-        // TODO: Implement S3 presigning
-        Ok(format!(
-            "https://s3.amazonaws.com/{}?method={}&expires={}",
-            path, method, expires_in
-        ))
+    async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
+        let presigner = aws_sdk_s3::presigning::config::PresigningConfig::expires_in(std::time::Duration::from_secs(expires_in))?;
+
+        let request = match method.to_uppercase().as_str() {
+            "GET" => self.client.get_object().bucket(&self.bucket).key(path).presigned(presigner).await,
+            "PUT" => self.client.put_object().bucket(&self.bucket).key(path).presigned(presigner).await,
+            _ => return Err(crate::error::Error::Provider(format!("unsupported presign method: {}", method))),
+        };
+
+        let signed = request.map_err(|err| crate::error::Error::Provider(format!("presign failed: {}", err)))?;
+        Ok(signed.uri().to_string())
     }
 }
+
