@@ -43,7 +43,7 @@ impl GCSClient {
 
 #[async_trait]
 impl StorageProvider for GCSClient {
-    async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<()> {
+    async fn stream(&self, path: &str, data: Box<dyn Read + Send>) -> Result<()> {
         let chunk_size = self.config.chunk_size_mb as usize * 1024 * 1024;
         let mut buffer = BytesMut::with_capacity(chunk_size);
 
@@ -69,10 +69,10 @@ impl StorageProvider for GCSClient {
         // TODO: Implement GCS upload
         Ok(())
     }
-    async fn upload_file(&self, object_name: &str, file_path: &str) -> Result<()> {
+    async fn upload(&self, object_name: &str, file_path: &str) -> Result<()> {
         let file = tokio::fs::File::open(file_path).await?;
         let reader: Pin<Box<dyn AsyncRead + Send>> = Box::pin(file);
-        self.upload(object_name, reader).await
+        self.stream(object_name, reader).await
     }
 
     async fn download(&self, object_name: &str) -> Result<Vec<u8>> {
