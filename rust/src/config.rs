@@ -23,6 +23,14 @@ impl AsRef<str> for Provider {
     }
 }
 
+/// GCS backend selection for GCS provider.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GcsBackend {
+    S3,
+    GoogleNative,
+}
+
 /// Client configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -43,6 +51,10 @@ pub struct Config {
     /// Optional endpoint URL (for custom S3-compatible services)
     #[serde(default)]
     pub endpoint: Option<String>,
+
+    /// GCS backend selection (GCS provider only)
+    #[serde(default)]
+    pub gcs_backend: Option<GcsBackend>,
 }
 
 impl Config {
@@ -74,4 +86,11 @@ impl Config {
         self.endpoint = Some(endpoint.into());
         self
     }
+
+    /// Set GCS backend.
+    pub fn with_gcs_backend(mut self, backend: GcsBackend) -> Self {
+        self.gcs_backend = Some(backend);
+        self
+    }
 }
+
