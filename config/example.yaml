@@ -1,0 +1,48 @@
+# Storefront Configuration Example
+
+# Storage provider: r2, gcs, s3, local
+provider: "r2"
+
+# Bucket name
+bucket: "media-production"
+
+# Region (optional, provider-specific)
+region: "us-east-1"
+
+# Provider-specific endpoint (optional)
+endpoint: ""
+
+# Credentials format depends on provider
+credentials:
+  # R2 example:
+  # account_id: "your-account-id"
+  # access_key_id: "your-access-key"
+  # access_key_secret: "your-secret-key"
+
+  # GCS example:
+  # project_id: "your-project"
+  # key_file: "/path/to/service-account-key.json"
+
+  # S3 example:
+  # access_key_id: "your-access-key"
+  # secret_access_key: "your-secret-key"
+  # session_token: "" # optional
+
+  # Local example:
+  # base_path: "/tmp/storefront-storage"
+
+# Presigned URL expiration
+presign_expires_default: 3600 # 1 hour in seconds
+
+# Server configuration (for standalone server mode)
+server:
+  host: "0.0.0.0"
+  port: 8080
+  tls_enabled: false
+  # cert_file: "/path/to/cert.pem"
+  # key_file: "/path/to/key.pem"
+
+# Logging
+logging:
+  level: "info" # debug, info, warn, error
+  format: "json" # json, text
