@@ -1,0 +1,368 @@
+# Storefront
+
+> **Polyglot storage abstraction for the modern cloud.** Go and Rust implementations with unified path logic, provider-agnostic design, and production-ready abstractions for R2, GCS, S3, and beyond.
+
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+![Go](https://img.shields.io/badge/go-%2300ADD8.svg?style=flat&logo=go&logoColor=white)
+![Rust](https://img.shields.io/badge/rust-%23CE422B.svg?style=flat&logo=rust&logoColor=white)
+
+---
+
+## The Problem
+
+When building polyglot infrastructure (Go + Rust services), storage logic becomes fragmented:
+
+- Path generation logic duplicated and diverging between languages
+- Provider-specific code tightly coupled to business logic
+- Switching from R2 to GCS (or vice versa) requires changes across multiple services
+- Presigned URL generation inconsistent across teams
+- No canonical "source of truth" for tenant data organization
+
+**Result:** Path-drift bugs, provider lock-in, and silent data integrity issues.
+
+## The Solution
+
+**Storefront** is a language-agnostic storage specification implemented in both **Go** and **Rust**, with identical path semantics. A single interface abstracts multiple cloud providers while enforcing a deterministic directory tree.
+
+Use it once, swap the provider forever.
+
+---
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────┐
+│            Application Code (Business Logic)         │
+└────────────────────┬─────────────────────────────────┘
+                     │
+        ┌────────────▼────────────┐
+        │   Storefront Interface   │
+        │ (Go pkg / Rust crate)    │
+        └────────────┬────────────┘
+                     │
+         ┌───────────┼───────────┐
+         │           │           │
+    ┌────▼────┐ ┌───▼────┐ ┌───▼────┐
+    │   R2    │ │  GCS   │ │   S3   │
+    └─────────┘ └────────┘ └────────┘
+```
+
+### Directory Tree
+
+Storefront enforces a deterministic, multi-tenant path schema:
+
+```
+bucket/
+├── {user_id}/
+│   ├── avatars/
+│   │   ├── 2025-03/
+│   │   │   └── {uuid}.jpg
+│   ├── uploads/
+│   │   ├── 2025-03/
+│   │   │   └── {uuid}.webm
+│   ├── models/
+│   │   └── {model_name}-v{version}.safetensors
+```
+
+This ensures:
+- **Deterministic paths:** Both Go and Rust services compute identical paths given identical inputs
+- **Lifecycle management:** Archive policies work at the prefix level (`bucket/{user_id}/uploads/2024-*`)
+- **Multi-tenancy:** User data naturally isolated by design
+- **Auditability:** Every file path tells its story (user, category, date, UUID)
+
+---
+
+## Features
+
+- ✅ **Multi-Provider:** R2, GCS, S3, local filesystem (pluggable)
+- ✅ **Language-Agnostic:** Go package + Rust crate with identical behavior
+- ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
+- ✅ **Streaming:** High-performance async uploads (zero-copy where possible)
+- ✅ **Deterministic Paths:** Same inputs → same paths across languages
+- ✅ **Provider Agnostic:** Swap backends via config, not code
+- ✅ **Production Ready:** Used in Resplix and Summafy infrastructure
+
+---
+
+## Installation
+
+### Go
+
+```bash
+go get github.com/resplix/storefront/go
+```
+
+### Rust
+
+Add to `Cargo.toml`:
+
+```toml
+[dependencies]
+storefront = { git = "https://github.com/resplix/storefront", package = "storefront-rs" }
+```
+
+Or via crates.io (when published):
+
+```toml
+[dependencies]
+storefront = "0.1"
+```
+
+---
+
+## Quick Start
+
+### Go Example
+
+```go
+package main
+
+import (
+    "context"
+    "github.com/resplix/storefront/go"
+)
+
+func main() {
+    // Initialize with R2
+    client, err := storefront.NewClient(context.Background(), &storefront.Config{
+        Provider: "r2",
+        Bucket:   "media-production",
+        Credentials: storefront.R2Credentials{
+            AccountID:      "your-account-id",
+            AccessKeyID:    "your-access-key",
+            AccessKeySecret: "your-secret-key",
+        },
+    })
+    if err != nil {
+        panic(err)
+    }
+
+    // Generate a path for user avatar
+    path := client.PathFor(
+        "user-123",
+        storefront.CategoryAvatars,
+        "avatar.jpg",
+    )
+    // → "user-123/avatars/2025-03/550e8400-e29b-41d4-a716-446655440000.jpg"
+
+    // Upload with presigned URL (client-side direct upload)
+    presignedURL, err := client.PresignUpload(context.Background(), path, 1*time.Hour)
+    if err != nil {
+        panic(err)
+    }
+
+    // Your frontend posts directly to presignedURL
+    println(presignedURL)
+}
+```
+
+### Rust Example
+
+```rust
+use storefront::{Client, Config, Category};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize with GCS
+    let client = Client::new(Config {
+        provider: "gcs",
+        bucket: "media-production",
+        credentials: GCSCredentials {
+            project_id: "your-project".to_string(),
+            key_file: "/path/to/key.json".to_string(),
+        },
+    }).await?;
+
+    // Generate the same path as Go
+    let path = client.path_for(
+        "user-123",
+        Category::Avatars,
+        "avatar.jpg",
+    );
+    // → "user-123/avatars/2025-03/550e8400-e29b-41d4-a716-446655440000.jpg"
+
+    // Stream upload (async)
+    let file = tokio::fs::File::open("avatar.jpg").await?;
+    client.upload(&path, file).await?;
+
+    Ok(())
+}
+```
+
+---
+
+## Path Schema
+
+Paths are generated deterministically in the format:
+
+```
+{user_id}/{category}/{yyyy-mm}/{uuid}.{ext}
+```
+
+| Component | Description | Example |
+|-----------|-------------|---------|
+| `user_id` | Tenant identifier | `user-123` |
+| `category` | Content category (avatars, uploads, models) | `avatars` |
+| `yyyy-mm` | Current month (UTC) | `2025-03` |
+| `uuid` | Cryptographically random UUIDv4 | `550e8400-e29b-41d4-a716-446655440000` |
+| `ext` | File extension | `jpg`, `webm`, `safetensors` |
+
+### Categories
+
+- `avatars` — User profile pictures
+- `uploads` — General file uploads
+- `models` — ML models and weights
+- `temporary` — Short-lived scratch space
+- Custom categories supported via `RegisterCategory()`
+
+---
+
+## Advanced Usage
+
+### Multi-Provider Failover
+
+```go
+// Rust storage provider used by other services
+// But this Go service falls back to GCS if R2 is down
+client, err := storefront.NewWithFallback(
+    &storefront.Config{Provider: "r2", ...},
+    &storefront.Config{Provider: "gcs", ...},
+)
+```
+
+### Lifecycle Policies
+
+```go
+// Archive uploads older than 90 days
+// Storefront ensures paths are consistent for policy matching
+policies := storefront.LifecyclePolicies{
+    {
+        Prefix:     "uploads/2024-*",
+        Action:     "ARCHIVE",
+        DaysOld:    90,
+        TargetTier: "COLD_LINE",
+    },
+}
+client.ApplyPolicies(context.Background(), policies)
+```
+
+### Custom Path Resolver
+
+```rust
+// Override path generation for special cases
+struct CustomResolver;
+
+impl PathResolver for CustomResolver {
+    fn resolve(&self, user_id: &str, category: Category, filename: &str) -> String {
+        // Your custom logic here
+        format!("{}/{}/{}", user_id, category.as_str(), filename)
+    }
+}
+
+let client = Client::with_resolver(config, Box::new(CustomResolver)).await?;
+```
+
+---
+
+## Why Polyglot?
+
+Resplix's infrastructure spans multiple languages for good reasons:
+
+| Service | Language | Why |
+|---------|----------|-----|
+| Auth & Orchestration | Go | Fast startup, simple concurrency, Temporal SDK |
+| Media Processing | Rust | Memory efficiency, FFmpeg bindings, streaming |
+| AI Inference | Rust | PyTorch integration, WASM compatibility |
+| API Gateway | Go | HTTP performance, middleware ecosystem |
+
+**Storefront ensures all these services speak the same storage language.**
+
+---
+
+## Integration: vox-storage (Media-Aware Layer)
+
+For media-specific operations, use [vox-storage](https://github.com/resplix/vox-storage) (Rust-only), which builds on Storefront:
+
+```rust
+use vox_storage::MediaStore;
+
+let media_store = MediaStore::new(client, transcoder);
+
+// Automatically transcodes → storage → returns canonical path
+let canonical_path = media_store.upload_podcast(stream).await?;
+```
+
+---
+
+## Contributing
+
+We welcome contributions! Before starting:
+
+1. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+2. Ensure path behavior is identical across Go and Rust
+3. Add tests for both languages
+4. Update [PATH_SCHEMA.md](spec/PATH_SCHEMA.md) if schema changes
+
+### Development
+
+```bash
+# Test both Go and Rust
+make test
+
+# Run integration tests against R2 (requires credentials)
+make test-integration PROVIDER=r2
+```
+
+---
+
+## Licensing
+
+**Storefront** is open source under the **Apache 2.0** license, developed and maintained by [Resplix, Inc.](https://resplix.com)
+
+When you use Storefront:
+- ✅ You can use it freely (personal, commercial, proprietary)
+- ✅ You can modify it
+- ✅ You must include the license and copyright
+- ✅ No warranty is provided
+
+---
+
+## Roadmap
+
+- [ ] **v0.2:** Multi-part upload support (> 5GB files)
+- [ ] **v0.3:** Bandwidth metering and quota enforcement
+- [ ] **v0.4:** Event webhooks on upload completion
+- [ ] **v0.5:** Built-in malware scanning integration
+- [ ] **v1.0:** Stable API, full documentation, production hardening
+
+---
+
+## Support
+
+- **Issues:** [GitHub Issues](https://github.com/resplix/storefront/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/resplix/storefront/discussions)
+- **Email:** eng@resplix.com
+
+---
+
+## Inspiration & Credits
+
+Storefront's design draws from:
+- [OpenDAL](https://opendal.apache.org/) — Rust storage abstraction
+- [Rclone](https://rclone.org/) — Multi-provider sync logic
+- [AWS S3 Prefix Optimization](https://aws.amazon.com/blogs/aws-cloud-tech/how-to-find-and-fix-s3-prefix-partitioning-performance-issues/) — Path design patterns
+
+---
+
+**Built for Resplix infrastructure. Open source for the community. Enterprise-ready from day one.**
+
+```
+ _____ _             _____ ______             _   
+/  ___| |           |  ___|  ____|           | |  
+\ `--.| |_ ___  _ __| |_  | |_ _ __ ___  _ __| |_ 
+ `--. \ __/ _ \| '__| _| |  _| '__/ _ \| '__| __|
+/\__/ / || (_) | |  | |   | | | | | (_) | |  | |_ 
+\____/ \__\___/|_|  \_|   \_| |_|  \___/|_|   \__|
+
+Storage for the Next Generation.
+```
