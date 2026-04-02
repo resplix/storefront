@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Mwangi-Derrick/storefront/go/storage"
+	 "cloud.google.com/go/storage"
 )
 
 // S3Provider implements Amazon S3 storage

@@ -12,7 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-	"github.com/Mwangi-Derrick/storefront/go/storage"
+	 "cloud.google.com/go/storage"
 )
 
 // R2Provider implements Cloudflare R2 storage using AWS SDK v2
