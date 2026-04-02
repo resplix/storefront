@@ -95,6 +95,14 @@ impl StorageProvider for GCSClient {
 
     async fn exists(&self, path: &str) -> Result<bool> {
         // TODO: Implement GCS exists check
+        let key = self.get_full_key(path);
+        let result = self.client.get_object(
+            &google_cloud_storage::http::objects::get::GetObjectRequest {
+                bucket: self.config.bucket_name.clone(),
+                object: key,
+                ..Default::default()
+            },
+        ).await;
         Ok(false)
     }
 
@@ -103,11 +111,24 @@ impl StorageProvider for GCSClient {
         path: &str,
         method: &str,
         expires_in: u64,
+        object_name: &str,
     ) -> Result<String> {
-        // TODO: Implement GCS presigning
-        Ok(format!(
-            "https://storage.googleapis.com/{}?method={}&expires={}",
-            path, method, expires_in
-        ))
+
+        //  Generate Signed URL (V4)
+        let opts = SignedURLOptions {
+            method: SignedURLMethod::GET,
+            expires: std::time::Duration::from_secs(3600),
+            ..Default::default()
+        };
+
+        let url = self.client.signed_url(
+            &self.bucket, 
+            &object_name, 
+            None, 
+            None::<SignBy>, 
+            opts
+        ).await.context("Signing Failed")?;
+
+        Ok((object_name, url, Utc::now() + chrono::Duration::seconds(expires_in as i64)))
     }
 }
