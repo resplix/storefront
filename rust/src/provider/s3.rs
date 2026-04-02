@@ -6,10 +6,19 @@ use crate::error::Result;
 use super::StorageProvider;
 
 /// Amazon S3 storage provider.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct S3Provider {
-    // Configuration to be implemented
+    pub enabled: bool,
+    pub account_id: String,
+    pub access_key_id: String,
+    pub secret_access_key: String,
+    pub bucket_name: String,
+    pub folder_prefix: String,
+    pub endpoint: Option<String>,
+    pub region: String,
+    pub chunk_size_mb: i32,
 }
-
 #[async_trait]
 impl StorageProvider for S3Provider {
     async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String> {

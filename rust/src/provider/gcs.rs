@@ -6,9 +6,17 @@ use crate::error::Result;
 use super::StorageProvider;
 
 /// Google Cloud Storage provider.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct GCSProvider {
-    // Configuration to be implemented
+    pub enabled: bool,
+    pub bucket_name: String,
+    pub project_id: String,
+    pub credentials_file: String,
+    pub folder_prefix: String,
+    pub chunk_size_mb: i32,
 }
+
 
 #[async_trait]
 impl StorageProvider for GCSProvider {
