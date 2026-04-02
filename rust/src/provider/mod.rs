@@ -2,6 +2,7 @@
 
 pub mod r2;
 pub mod gcs;
+pub mod gcs_native;
 pub mod s3;
 pub mod local;
 
