@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"time"
+
+	"github.com/Mwangi-Derrick/storefront/go/storage/provider"
 )
 
 // StorageProviderInterface defines storage operations
@@ -28,7 +30,7 @@ type StorageProviderInterface interface {
 type Client struct {
 	config   *Config
 	resolver PathResolver
-	// provider will be set based on config.Provider
+	provider provider.Provider
 }
 
 // NewClient creates a new Storefront client
@@ -37,11 +39,51 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 		return nil, NewErrorWithCause(ErrorTypeConfig, "invalid configuration", err)
 	}
 
+	var providerInst provider.Provider
+
+	switch config.Provider {
+	case ProviderR2:
+		providerInst = &provider.R2Provider{
+			bucket:   config.Bucket,
+			endpoint: config.Endpoint,
+		}
+	case ProviderS3:
+		providerInst = &provider.S3Provider{
+			bucket:   config.Bucket,
+			region:   config.Region,
+			endpoint: config.Endpoint,
+		}
+	case ProviderGCS:
+		if config.GCSNative {
+			p, err := provider.NewGCSProvider(ctx, provider.GCSConfig{
+				BucketName:      config.Bucket,
+				ProjectID:       config.Credentials["project_id"].(string),
+				CredentialsFile: config.Credentials["credentials_file"].(string),
+				ChunkSizeMB:     5,
+			})
+			if err != nil {
+				return nil, NewErrorWithCause(ErrorTypeProvider, "gcs native provider init failed", err)
+			}
+			providerInst = p
+		} else {
+			providerInst = &provider.S3Provider{
+				bucket:   config.Bucket,
+				region:   config.Region,
+				endpoint: config.Endpoint,
+			}
+		}
+	case ProviderLocal:
+		providerInst = &provider.LocalProvider{basePath: config.Endpoint}
+	default:
+		return nil, NewError(ErrorTypeConfig, "unsupported provider")
+	}
+
 	resolver := NewDefaultResolver()
 
 	return &Client{
 		config:   config,
 		resolver: resolver,
+		provider: providerInst,
 	}, nil
 }
 
