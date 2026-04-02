@@ -1,0 +1,34 @@
+//! Storage provider implementations.
+
+pub mod r2;
+pub mod gcs;
+pub mod s3;
+pub mod local;
+
+use async_trait::async_trait;
+use std::io::Read;
+use crate::error::Result;
+
+/// Trait for storage provider implementations.
+#[async_trait]
+pub trait StorageProvider: Send + Sync {
+    /// Upload data to the specified path.
+    async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String>;
+
+    /// Download data from the specified path.
+    async fn download(&self, path: &str) -> Result<Vec<u8>>;
+
+    /// Delete data at the specified path.
+    async fn delete(&self, path: &str) -> Result<()>;
+
+    /// Check if object exists.
+    async fn exists(&self, path: &str) -> Result<bool>;
+
+    /// Generate a presigned URL for temporary access.
+    async fn presign_url(
+        &self,
+        path: &str,
+        method: &str,
+        expires_in: u64,
+    ) -> Result<String>;
+}
