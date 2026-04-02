@@ -9,7 +9,6 @@
 *.sublime-*
 
 # GoLang
-go/
 go.sum
 *.out
 
