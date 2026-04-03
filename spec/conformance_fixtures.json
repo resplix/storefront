@@ -1,0 +1,123 @@
+{
+  "description": "Shared conformance fixtures for Storefront path logic. All language implementations (Go, Rust, JS, Python) must produce identical outputs for identical inputs.",
+  "version": "1.0",
+  "test_cases": {
+    "generate_path": [
+      {
+        "name": "basic avatar with extension",
+        "input": {
+          "user_id": "user_123",
+          "category": "avatars",
+          "filename": "Avatar.JPG",
+          "timestamp": "2026-04-03T12:00:00Z",
+          "object_id": "550e8400-e29b-41d4-a716-446655440000"
+        },
+        "expected": "user_123/avatars/2026-04/550e8400-e29b-41d4-a716-446655440000.jpg"
+      },
+      {
+        "name": "upload without extension",
+        "input": {
+          "user_id": "tenant-abc",
+          "category": "uploads",
+          "filename": null,
+          "timestamp": "2026-01-15T08:30:00Z",
+          "object_id": "a1b2c3d4-e5f6-47a8-b9c0-d1e2f3a4b5c6"
+        },
+        "expected": "tenant-abc/uploads/2026-01/a1b2c3d4-e5f6-47a8-b9c0-d1e2f3a4b5c6"
+      },
+      {
+        "name": "model with mixed case extension",
+        "input": {
+          "user_id": "ml-team",
+          "category": "models",
+          "filename": "weights.SafeTensors",
+          "timestamp": "2025-12-01T00:00:00Z",
+          "object_id": "7f8e9d0c-1b2a-43f4-85e6-27d48f3a5b6c"
+        },
+        "expected": "ml-team/models/2025-12/7f8e9d0c-1b2a-43f4-85e6-27d48f3a5b6c.safetensors"
+      },
+      {
+        "name": "temporary with uppercase extension",
+        "input": {
+          "user_id": "user-789",
+          "category": "temporary",
+          "filename": "cache.BIN",
+          "timestamp": "2026-06-30T23:59:59Z",
+          "object_id": "9a8b7c6d-5e4f-46a7-b8c9-e0f1a2b3c4d5"
+        },
+        "expected": "user-789/temporary/2026-06/9a8b7c6d-5e4f-46a7-b8c9-e0f1a2b3c4d5.bin"
+      },
+      {
+        "name": "custom category",
+        "input": {
+          "user_id": "org_42",
+          "category": "invoices",
+          "filename": "Q1-Report.PDF",
+          "timestamp": "2026-03-31T16:45:00Z",
+          "object_id": "deadbeef-cafe-4bad-a1b2-c3d4e5f60718"
+        },
+        "expected": "org_42/invoices/2026-03/deadbeef-cafe-4bad-a1b2-c3d4e5f60718.pdf"
+      }
+    ],
+    "validate_user_id": [
+      { "input": "user-123",       "valid": true },
+      { "input": "tenant_abc",     "valid": true },
+      { "input": "UPPERCASE",      "valid": true },
+      { "input": "a",              "valid": true },
+      { "input": "",               "valid": false, "reason": "empty" },
+      { "input": "bad/user",       "valid": false, "reason": "contains slash" },
+      { "input": "bad user",       "valid": false, "reason": "contains space" },
+      { "input": "user@host",      "valid": false, "reason": "contains at sign" },
+      { "input": "user.name",      "valid": false, "reason": "contains dot" }
+    ],
+    "normalize_category": [
+      { "input": "Uploads",    "expected": "uploads" },
+      { "input": "AVATARS",    "expected": "avatars" },
+      { "input": "models",     "expected": "models" },
+      { "input": "My-Custom",  "expected": "my-custom" },
+      { "input": "",           "valid": false, "reason": "empty" },
+      { "input": "bad category", "valid": false, "reason": "contains space" }
+    ],
+    "normalize_extension": [
+      { "input": "photo.PNG",      "expected": "png" },
+      { "input": "doc.PDF",        "expected": "pdf" },
+      { "input": "file.tar.GZ",    "expected": "gz" },
+      { "input": "noext",          "expected": null },
+      { "input": null,             "expected": null }
+    ],
+    "parse_path": [
+      {
+        "name": "full path with extension",
+        "input": "user-7/uploads/2026-04/1234abcd.png",
+        "expected": {
+          "user_id": "user-7",
+          "category": "uploads",
+          "month": "2026-04",
+          "object_id": "1234abcd",
+          "extension": "png"
+        }
+      },
+      {
+        "name": "path without extension",
+        "input": "tenant_1/models/2025-12/abcdef01-2345-4678-9abc-def012345678",
+        "expected": {
+          "user_id": "tenant_1",
+          "category": "models",
+          "month": "2025-12",
+          "object_id": "abcdef01-2345-4678-9abc-def012345678",
+          "extension": null
+        }
+      },
+      {
+        "name": "invalid path - too few segments",
+        "input": "user/uploads",
+        "valid": false
+      },
+      {
+        "name": "invalid path - too many segments",
+        "input": "user/uploads/2026-04/extra/1234.png",
+        "valid": false
+      }
+    ]
+  }
+}
