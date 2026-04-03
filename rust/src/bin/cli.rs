@@ -1,0 +1,108 @@
+use clap::{Arg, Command};
+use storefront::{Client, Config, Provider};
+use std::collections::HashMap;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::init();
+
+    let matches = Command::new("storefront-cli")
+        .version("0.1.0")
+        .author("Resplix, Inc.")
+        .about("Storefront CLI for object storage operations")
+        .subcommand(
+            Command::new("upload")
+                .about("Upload a file")
+                .arg(Arg::new("provider").short('p').long("provider").value_name("PROVIDER").help("Storage provider (s3, r2, gcs)").required(true))
+                .arg(Arg::new("bucket").short('b').long("bucket").value_name("BUCKET").help("Bucket name").required(true))
+                .arg(Arg::new("file").short('f').long("file").value_name("FILE").help("File to upload").required(true))
+                .arg(Arg::new("path").short('t').long("path").value_name("PATH").help("Storage path").required(true))
+                .arg(Arg::new("access_key").long("access-key").value_name("KEY").help("Access key"))
+                .arg(Arg::new("secret_key").long("secret-key").value_name("KEY").help("Secret key"))
+        )
+        .subcommand(
+            Command::new("download")
+                .about("Download a file")
+                .arg(Arg::new("provider").short('p').long("provider").value_name("PROVIDER").help("Storage provider").required(true))
+                .arg(Arg::new("bucket").short('b').long("bucket").value_name("BUCKET").help("Bucket name").required(true))
+                .arg(Arg::new("path").short('t').long("path").value_name("PATH").help("Storage path").required(true))
+                .arg(Arg::new("output").short('o').long("output").value_name("FILE").help("Output file").required(true))
+                .arg(Arg::new("access_key").long("access-key").value_name("KEY").help("Access key"))
+                .arg(Arg::new("secret_key").long("secret-key").value_name("KEY").help("Secret key"))
+        )
+        .get_matches();
+
+    match matches.subcommand() {
+        Some(("upload", sub_matches)) => {
+            let provider_str = sub_matches.get_one::<String>("provider").unwrap();
+            let bucket = sub_matches.get_one::<String>("bucket").unwrap();
+            let file_path = sub_matches.get_one::<String>("file").unwrap();
+            let storage_path = sub_matches.get_one::<String>("path").unwrap();
+
+            let provider = match provider_str.as_str() {
+                "s3" => Provider::S3,
+                "r2" => Provider::R2,
+                "gcs" => Provider::GCS,
+                _ => return Err("Unsupported provider".into()),
+            };
+
+            let mut credentials = HashMap::new();
+            if let Some(key) = sub_matches.get_one::<String>("access_key") {
+                credentials.insert("access_key".to_string(), key.clone());
+            }
+            if let Some(key) = sub_matches.get_one::<String>("secret_key") {
+                credentials.insert("secret_key".to_string(), key.clone());
+            }
+
+            let config = Config {
+                provider,
+                bucket: bucket.clone(),
+                credentials,
+                ..Default::default()
+            };
+
+            let client = Client::new(config).await?;
+            let file = std::fs::File::open(file_path)?;
+            client.upload(storage_path, Box::new(file)).await?;
+            println!("Upload successful");
+        }
+        Some(("download", sub_matches)) => {
+            let provider_str = sub_matches.get_one::<String>("provider").unwrap();
+            let bucket = sub_matches.get_one::<String>("bucket").unwrap();
+            let storage_path = sub_matches.get_one::<String>("path").unwrap();
+            let output_path = sub_matches.get_one::<String>("output").unwrap();
+
+            let provider = match provider_str.as_str() {
+                "s3" => Provider::S3,
+                "r2" => Provider::R2,
+                "gcs" => Provider::GCS,
+                _ => return Err("Unsupported provider".into()),
+            };
+
+            let mut credentials = HashMap::new();
+            if let Some(key) = sub_matches.get_one::<String>("access_key") {
+                credentials.insert("access_key".to_string(), key.clone());
+            }
+            if let Some(key) = sub_matches.get_one::<String>("secret_key") {
+                credentials.insert("secret_key".to_string(), key.clone());
+            }
+
+            let config = Config {
+                provider,
+                bucket: bucket.clone(),
+                credentials,
+                ..Default::default()
+            };
+
+            let client = Client::new(config).await?;
+            let data = client.download(storage_path).await?;
+            std::fs::write(output_path, data)?;
+            println!("Download successful");
+        }
+        _ => {
+            println!("Use --help for usage information");
+        }
+    }
+
+    Ok(())
+}
