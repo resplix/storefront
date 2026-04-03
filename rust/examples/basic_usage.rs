@@ -1,5 +1,5 @@
 // Example: Basic upload and path generation
-use storefront_rs::{Client, Config, Provider, Category};
+use storefront_rs::{Client, config::{Config, Provider}, Category};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -8,7 +8,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_region("us-east-1");
 
     // Create client
-    let client = Client::new(config);
+    let client = Client::new(config).await?;
 
     // Generate a path
     let path = client.path_for(
