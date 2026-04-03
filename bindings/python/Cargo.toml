@@ -1,0 +1,17 @@
+[package]
+name = "storefront-py"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Python bindings for storefront-core"
+
+[lib]
+name = "storefront_py"
+crate-type = ["cdylib"]
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+pyo3 = { version = "0.21", features = ["extension-module"] }
+storefront-core = { path = "../../rust/storefront-core" }
+uuid = { version = "1.0", features = ["v4", "serde"] }
+
