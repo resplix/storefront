@@ -81,24 +81,20 @@ impl StorageProvider for S3Provider {
         Ok(path.to_string())
     }
 
-    async fn download(&self, path: &str) -> Result<Vec<u8>> {
-        let output = self.client
-            .get_object()
-            .bucket(&self.bucket)
-            .key(path)
-            .send()
-            .await
-            .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
+async fn download(&self, path: &str) -> Result<Bytes> {
+    let output = self.client
+        .get_object()
+        .bucket(&self.bucket)
+        .key(path)
+        .send()
+        .await
+        .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
 
-        let mut bytes = Vec::with_capacity(output.content_length().max(0) as usize);
-        let mut reader = output.body.into_async_read();
-
-        reader
-            .read_to_end(&mut bytes)
-            .await
-            .map_err(|err| crate::error::Error::Provider(format!("download stream failed: {}", err)))?;
-
-        Ok(bytes)
+    let bytes = output.body.collect().await
+        .map_err(|err| crate::error::Error::Provider(format!("stream failed: {}", err)))?
+        .into_bytes();
+    
+    Ok(bytes)
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
