@@ -69,7 +69,7 @@ func main() {
 
 func upload() {
 	config := &storage.Config{
-		Provider: provider,
+		Provider: storage.Provider(provider),
 		Bucket:   bucket,
 		Credentials: map[string]interface{}{
 			"access_key_id":     accessKey,
@@ -101,7 +101,7 @@ func upload() {
 
 func download() {
 	config := &storage.Config{
-		Provider: provider,
+		Provider: storage.Provider(provider),
 		Bucket:   bucket,
 		Credentials: map[string]interface{}{
 			"access_key_id":     accessKey,
