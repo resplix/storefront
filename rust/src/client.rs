@@ -1,10 +1,13 @@
 //! Storefront client for unified storage operations.
 
-use crate::config::{Config, Provider, GcsBackend};
+use crate::config::{Config, GcsBackend, Provider};
 use crate::error::Result;
-use crate::path::{Category, PathResolver, DefaultResolver};
+use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::presign::PresignedUrl;
-use crate::provider::{StorageProvider, S3Provider, S3ProviderOptions, R2Provider, GCSProvider, GcsNativeProvider, GcsNativeProviderOptions};
+use crate::provider::{
+    GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, R2Provider, S3Provider,
+    S3ProviderOptions, StorageProvider,
+};
 use std::io::Read;
 use std::sync::Arc;
 
@@ -29,54 +32,7 @@ pub struct Client {
 impl Client {
     /// Create a new Storefront client.
     pub async fn new(config: Config) -> Result<Self> {
-        let provider: Box<dyn StorageProvider> = match config.provider {
-            //aws s3 certainly right?
-            //
-            Provider::S3 => {
-                let endpoint = config.endpoint.clone().unwrap_or_else(|| "".to_string());
-                Box::new(S3Provider::new(S3ProviderOptions {
-                    endpoint,
-                    region: config.region.clone().unwrap_or_else(|| "us-east-1".to_string()),
-                    bucket: config.bucket.clone(),
-                    access_key: config.credentials["access_key"].as_str().unwrap_or("").to_string(),
-                    secret_key: config.credentials["secret_key"].as_str().unwrap_or("").to_string(),
-                    force_path_style: true,
-                }).await?)
-            }
-            Provider::R2 => {
-                let account_id = config.credentials["account_id"].as_str().unwrap_or("");
-                let access_key = config.credentials["access_key"].as_str().unwrap_or("");
-                let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
-                // r2 wraps the s3 provider, so we can reuse the same logic for both
-                Box::new(R2Provider::new(account_id, &config.bucket, access_key, secret_key).await?)
-            }
-            Provider::GCS => {
-                if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
-                    let credentials_file = config.credentials["credentials_file"].as_str().map(|s| s.to_string());
-                    let project_id = config.credentials["project_id"].as_str().map(|s| s.to_string());
-                    Box::new(GcsNativeProvider::new(GcsNativeProviderOptions {
-                        bucket: config.bucket.clone(),
-                        credentials_file,
-                        project_id,
-                    }).await?)
-                } else {
-                    let access_key = config.credentials["access_key"].as_str().unwrap_or("");
-                    let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
-                    Box::new(GCSProvider::new(&config.bucket, access_key, secret_key).await?)
-                }
-            }
-            Provider::Local => {
-                // Local provider not implemented yet
-                Box::new(S3Provider::new(S3ProviderOptions {
-                    endpoint: "http://localhost:9000".to_string(),
-                    region: config.region.clone().unwrap_or_else(|| "local".to_string()),
-                    bucket: config.bucket.clone(),
-                    access_key: config.credentials["access_key"].as_str().unwrap_or("").to_string(),
-                    secret_key: config.credentials["secret_key"].as_str().unwrap_or("").to_string(),
-                    force_path_style: true,
-                }).await?)
-            }
-        };
+        let provider = Self::build_provider(&config).await?;
 
         Ok(Client {
             config,
@@ -87,50 +43,7 @@ impl Client {
 
     /// Create a client with a custom path resolver.
     pub async fn with_resolver(config: Config, resolver: Arc<dyn PathResolver>) -> Result<Self> {
-        let provider: Box<dyn StorageProvider> = match config.provider {
-            Provider::S3 => {
-                let endpoint = config.endpoint.clone().unwrap_or_else(|| "".to_string());
-                Box::new(S3Provider::new(S3ProviderOptions {
-                    endpoint,
-                    region: config.region.clone().unwrap_or_else(|| "us-east-1".to_string()),
-                    bucket: config.bucket.clone(),
-                    access_key: config.credentials["access_key"].as_str().unwrap_or("").to_string(),
-                    secret_key: config.credentials["secret_key"].as_str().unwrap_or("").to_string(),
-                    force_path_style: true,
-                }).await?)
-            }
-            Provider::R2 => {
-                let account_id = config.credentials["account_id"].as_str().unwrap_or("");
-                let access_key = config.credentials["access_key"].as_str().unwrap_or("");
-                let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
-                Box::new(R2Provider::new(account_id, &config.bucket, access_key, secret_key).await?)
-            }
-            Provider::GCS => {
-                if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
-                    let credentials_file = config.credentials["credentials_file"].as_str().map(|s| s.to_string());
-                    let project_id = config.credentials["project_id"].as_str().map(|s| s.to_string());
-                    Box::new(GcsNativeProvider::new(GcsNativeProviderOptions {
-                        bucket: config.bucket.clone(),
-                        credentials_file,
-                        project_id,
-                    }).await?)
-                } else {
-                    let access_key = config.credentials["access_key"].as_str().unwrap_or("");
-                    let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
-                    Box::new(GCSProvider::new(&config.bucket, access_key, secret_key).await?)
-                }
-            }
-            Provider::Local => {
-                Box::new(S3Provider::new(S3ProviderOptions {
-                    endpoint: "http://localhost:9000".to_string(),
-                    region: config.region.clone().unwrap_or_else(|| "local".to_string()),
-                    bucket: config.bucket.clone(),
-                    access_key: config.credentials["access_key"].as_str().unwrap_or("").to_string(),
-                    secret_key: config.credentials["secret_key"].as_str().unwrap_or("").to_string(),
-                    force_path_style: true,
-                }).await?)
-            }
-        };
+        let provider = Self::build_provider(&config).await?;
 
         Ok(Client {
             config,
@@ -139,17 +52,104 @@ impl Client {
         })
     }
 
+    /// Build a storage provider from the given config.
+    async fn build_provider(config: &Config) -> Result<Box<dyn StorageProvider>> {
+        let provider: Box<dyn StorageProvider> = match config.provider {
+            Provider::S3 => {
+                let endpoint = config.endpoint.clone().unwrap_or_default();
+                Box::new(
+                    S3Provider::new(S3ProviderOptions {
+                        endpoint,
+                        region: config
+                            .region
+                            .clone()
+                            .unwrap_or_else(|| "us-east-1".to_string()),
+                        bucket: config.bucket.clone(),
+                        access_key: config.credentials["access_key"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_string(),
+                        secret_key: config.credentials["secret_key"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_string(),
+                        force_path_style: true,
+                    })
+                    .await?,
+                )
+            }
+            Provider::R2 => {
+                let account_id = config.credentials["account_id"].as_str().unwrap_or("");
+                let access_key = config.credentials["access_key"].as_str().unwrap_or("");
+                let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
+                Box::new(
+                    R2Provider::new(account_id, &config.bucket, access_key, secret_key).await?,
+                )
+            }
+            Provider::GCS => {
+                if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
+                    let credentials_file = config.credentials["credentials_file"]
+                        .as_str()
+                        .map(|s| s.to_string());
+                    let project_id = config.credentials["project_id"]
+                        .as_str()
+                        .map(|s| s.to_string());
+                    Box::new(
+                        GcsNativeProvider::new(GcsNativeProviderOptions {
+                            bucket: config.bucket.clone(),
+                            credentials_file,
+                            project_id,
+                        })
+                        .await?,
+                    )
+                } else {
+                    let access_key = config.credentials["access_key"].as_str().unwrap_or("");
+                    let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
+                    Box::new(GCSProvider::new(&config.bucket, access_key, secret_key).await?)
+                }
+            }
+            Provider::Local => {
+                Box::new(
+                    S3Provider::new(S3ProviderOptions {
+                        endpoint: "http://localhost:9000".to_string(),
+                        region: config
+                            .region
+                            .clone()
+                            .unwrap_or_else(|| "local".to_string()),
+                        bucket: config.bucket.clone(),
+                        access_key: config.credentials["access_key"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_string(),
+                        secret_key: config.credentials["secret_key"]
+                            .as_str()
+                            .unwrap_or("")
+                            .to_string(),
+                        force_path_style: true,
+                    })
+                    .await?,
+                )
+            }
+        };
+
+        Ok(provider)
+    }
+
     /// Generate a storage path for the given parameters.
+    ///
+    /// Returns an error if user_id or category validation fails.
     pub fn path_for(
         &self,
         user_id: &str,
         category: Category,
         filename: Option<&str>,
-    ) -> String {
-        self.path_resolver.resolve(user_id, category, filename)
+    ) -> Result<String> {
+        self.path_resolver
+            .resolve(user_id, category, filename)
+            .map_err(|e| crate::error::Error::PathGeneration(e))
     }
 
-    /// Upload data to storage.
+    /// Upload data to storage from a Read source.
     pub async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String> {
         tracing::info!("Uploading to path: {}", path);
         let result = self.provider.upload(path, data).await;
@@ -159,6 +159,15 @@ impl Client {
             tracing::debug!("Upload successful for path: {}", path);
         }
         result
+    }
+
+    /// Upload bytes to storage (binding-friendly).
+    ///
+    /// This is a convenience wrapper around `upload` that accepts a `Vec<u8>`
+    /// instead of `Box<dyn Read + Send>`, making it suitable for FFI/binding
+    /// layers (Python, Node, etc.) where trait objects are impractical.
+    pub async fn upload_bytes(&self, path: &str, data: Vec<u8>) -> Result<String> {
+        self.upload(path, Box::new(std::io::Cursor::new(data))).await
     }
 
     /// Download data from storage.
@@ -197,17 +206,15 @@ impl Client {
 
     /// Apply lifecycle policies to the storage provider.
     pub async fn apply_policies(&self, _policies: LifecyclePolicies) -> Result<()> {
-        // Note: This is a placeholder. Actual implementation depends on provider capabilities.
-        // For S3-compatible providers, this would use bucket lifecycle configurations.
-        // For now, return not implemented error.
-        Err(crate::error::Error::Provider("lifecycle policies not implemented for this provider".to_string()))
+        Err(crate::error::Error::Provider(
+            "lifecycle policies not implemented for this provider".to_string(),
+        ))
     }
 
     /// Create a client with primary and fallback providers.
     pub async fn with_fallback(primary_config: Config, fallback_config: Config) -> Result<Self> {
         let primary_client = Self::new(primary_config).await?;
         let _fallback_client = Self::new(fallback_config).await?;
-        // For now, return primary client. Full failover logic would require a wrapper provider.
         // TODO: Implement failover provider that tries primary first, then fallback on failure.
         Ok(primary_client)
     }
@@ -218,7 +225,12 @@ mod tests {
     use super::*;
     use crate::config::Provider;
 
+    // Note: These tests require a running local S3-compatible service (MinIO).
+    // They are gated behind the `integration` cfg flag.
+    // Run with: cargo test --features integration
+
     #[tokio::test]
+    #[ignore = "requires local MinIO instance"]
     async fn test_client_creation() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let config = Config::new(Provider::Local, "test-bucket");
         let client = Client::new(config).await?;
@@ -227,10 +239,13 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "requires local MinIO instance"]
     async fn test_path_generation() -> std::result::Result<(), Box<dyn std::error::Error>> {
         let config = Config::new(Provider::Local, "test-bucket");
         let client = Client::new(config).await?;
-        let path = client.path_for("user-123", Category::Avatars, Some("avatar.jpg"));
+        let path = client
+            .path_for("user-123", Category::Avatars, Some("avatar.jpg"))
+            .unwrap();
         assert!(path.contains("user-123"));
         assert!(path.contains("avatars"));
         Ok(())
