@@ -1,10 +1,12 @@
 # Storefront
 
-> **Polyglot storage abstraction for the modern cloud.** Go and Rust implementations with unified path logic, provider-agnostic design, and production-ready abstractions for R2, GCS, S3, and beyond.
+> **Polyglot storage abstraction for the modern cloud.** Go, Rust, Node.js, and Python implementations with unified path logic, provider-agnostic design, and production-ready abstractions for R2, GCS, S3, and beyond.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/go-%2300ADD8.svg?style=flat&logo=go&logoColor=white)
 ![Rust](https://img.shields.io/badge/rust-%23CE422B.svg?style=flat&logo=rust&logoColor=white)
+![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=flat&logo=node.js&logoColor=white)
+![Python](https://img.shields.io/badge/python-3670A0?style=flat&logo=python&logoColor=ffdd54)
 
 ---
 
@@ -22,7 +24,7 @@ When building polyglot infrastructure (Go + Rust services), storage logic become
 
 ## The Solution
 
-**Storefront** is a language-agnostic storage specification implemented in both **Go** and **Rust**, with identical path semantics. A single interface abstracts multiple cloud providers while enforcing a deterministic directory tree.
+**Storefront** is a language-agnostic storage specification implemented in **Go, Rust, Node.js, and Python**, with identical path semantics. A single interface abstracts multiple cloud providers while enforcing a deterministic directory tree.
 
 Use it once, swap the provider forever.
 
@@ -33,11 +35,12 @@ Use it once, swap the provider forever.
 ```
 ┌──────────────────────────────────────────────────────┐
 │            Application Code (Business Logic)         │
+│             (Go / Rust / JS / Python)                │
 └────────────────────┬─────────────────────────────────┘
                      │
         ┌────────────▼────────────┐
-        │   Storefront Interface   │
-        │ (Go pkg / Rust crate)    │
+        │   Storefront Interface  │
+        │(Shared Schema Validator)│
         └────────────┬────────────┘
                      │
          ┌───────────┼───────────┐
@@ -75,10 +78,10 @@ This ensures:
 ## Features
 
 - ✅ **Multi-Provider:** R2, GCS, S3, local filesystem (pluggable)
-- ✅ **Language-Agnostic:** Go package + Rust crate with identical behavior
+- ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
 - ✅ **Streaming:** High-performance async uploads (zero-copy where possible)
-- ✅ **Deterministic Paths:** Same inputs → same paths across languages
+- ✅ **Deterministic Paths:** Same inputs → same paths across languages (verified by comprehensive conformance fixtures)
 - ✅ **Provider Agnostic:** Swap backends via config, not code
 - ✅ **Production Ready:** Used in Resplix and Summafy infrastructure
 
@@ -101,11 +104,16 @@ Add to `Cargo.toml`:
 storefront = { git = "https://github.com/resplix/storefront", package = "storefront-rs" }
 ```
 
-Or via crates.io (when published):
+### Node.js
 
-```toml
-[dependencies]
-storefront = "0.1"
+```bash
+npm install @resplix/storefront-node
+```
+
+### Python
+
+```bash
+pip install storefront-py
 ```
 
 ---
@@ -186,6 +194,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     client.upload(&path, file).await?;
 
     Ok(())
+}
+```
+
+### Node.js Example
+
+```javascript
+import { StorefrontClient } from '@resplix/storefront-node';
+
+async function uploadAvatar() {
+  const client = new StorefrontClient({
+    provider: 'r2',
+    bucket: 'media-production',
+    credentials: {
+      accountId: 'your-account-id',
+      accessKeyId: 'your-access-key',
+      accessKeySecret: 'your-secret-key',
+    }
+  });
+
+  const path = client.pathFor("user-123", "avatars", "avatar.jpg");
+  
+  const buffer = Buffer.from("Hello World");
+  await client.upload(path, buffer);
+  
+  console.log(`Uploaded to: ${path}`);
 }
 ```
 
