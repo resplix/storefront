@@ -6,20 +6,19 @@ import (
 	"fmt"
 	"io"
 	"time"
-
+    "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-	 "cloud.google.com/go/storage"
 )
 
 // R2Provider implements Cloudflare R2 storage using AWS SDK v2
 type R2Provider struct {
-	client   *s3.Client
-	bucket   string
-	endpoint string
+	client    *s3.Client
+	bucket    string
+	endpoint  string
 	accountID string
 }
 
@@ -140,7 +139,7 @@ func (p *R2Provider) Exists(ctx context.Context, path string) (bool, error) {
 	if err != nil {
 		// Check if error is due to object not found
 		var notFound *types.NotFound
-		if ok := isNotFoundError(err, &notFound); ok {
+		if ok := isNotFoundError(err, notFound); ok {
 			return false, nil
 		}
 		return false, fmt.Errorf("failed to check existence: %w", err)
@@ -150,12 +149,12 @@ func (p *R2Provider) Exists(ctx context.Context, path string) (bool, error) {
 }
 
 // PresignURL generates a presigned URL for R2
-func (p *R2Provider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*storage.PresignedURL, error) {
+func (p *R2Provider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	// Create presign client
 	presignClient := s3.NewPresignClient(p.client)
 
 	var input interface{}
-	var presignFunc func(context.Context, interface{}, ...func(*s3.PresignOptions)) (*s3.PresignHTTPRequest, error)
+	var presignFunc func(context.Context, interface{}, ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error)
 
 	switch method {
 	case "GET":
@@ -163,7 +162,7 @@ func (p *R2Provider) PresignURL(ctx context.Context, path, method string, expire
 			Bucket: aws.String(p.bucket),
 			Key:    aws.String(path),
 		}
-		presignFunc = func(ctx context.Context, params interface{}, optFns ...func(*s3.PresignOptions)) (*s3.PresignHTTPRequest, error) {
+		presignFunc = func(ctx context.Context, params interface{}, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error) {
 			return presignClient.PresignGetObject(ctx, params.(*s3.GetObjectInput), optFns...)
 		}
 	case "PUT":
@@ -171,7 +170,7 @@ func (p *R2Provider) PresignURL(ctx context.Context, path, method string, expire
 			Bucket: aws.String(p.bucket),
 			Key:    aws.String(path),
 		}
-		presignFunc = func(ctx context.Context, params interface{}, optFns ...func(*s3.PresignOptions)) (*s3.PresignHTTPRequest, error) {
+		presignFunc = func(ctx context.Context, params interface{}, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error) {
 			return presignClient.PresignPutObject(ctx, params.(*s3.PutObjectInput), optFns...)
 		}
 	case "DELETE":
@@ -179,7 +178,7 @@ func (p *R2Provider) PresignURL(ctx context.Context, path, method string, expire
 			Bucket: aws.String(p.bucket),
 			Key:    aws.String(path),
 		}
-		presignFunc = func(ctx context.Context, params interface{}, optFns ...func(*s3.PresignOptions)) (*s3.PresignHTTPRequest, error) {
+		presignFunc = func(ctx context.Context, params interface{}, optFns ...func(*s3.PresignOptions)) (*v4.PresignedHTTPRequest, error) {
 			return presignClient.PresignDeleteObject(ctx, params.(*s3.DeleteObjectInput), optFns...)
 		}
 	default:
@@ -194,10 +193,10 @@ func (p *R2Provider) PresignURL(ctx context.Context, path, method string, expire
 		return nil, fmt.Errorf("failed to generate presigned URL: %w", err)
 	}
 
-	return &storage.PresignedURL{
+	return &PresignedURL{
 		URL:       req.URL,
-		ExpiresAt: time.Now().Add(expires),
 		Method:    method,
+		ExpiresAt: time.Now().Add(expires),
 	}, nil
 }
 
@@ -259,7 +258,7 @@ func (p *R2Provider) GetMetadata(ctx context.Context, path string) (map[string]s
 // CopyObject copies an object within R2 bucket
 func (p *R2Provider) CopyObject(ctx context.Context, sourcePath, destPath string) error {
 	source := fmt.Sprintf("%s/%s", p.bucket, sourcePath)
-	
+
 	input := &s3.CopyObjectInput{
 		Bucket:     aws.String(p.bucket),
 		CopySource: aws.String(source),
@@ -280,11 +279,11 @@ func isNotFoundError(err error, target *types.NotFound) bool {
 	if ok := isTypeError(err, &noSuchKey); ok {
 		return true
 	}
-	
+
 	if ok := isTypeError(err, target); ok {
 		return true
 	}
-	
+
 	return false
 }
 
