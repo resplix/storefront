@@ -8,6 +8,7 @@ use google_cloud_storage::http::objects::upload::{UploadObjectRequest, UploadTyp
 use google_cloud_storage::http::objects::get::Range;
 use crate::error::Result;
 use super::StorageProvider;
+use bytes::Bytes;
 
 pub struct GcsNativeProvider {
     client: Client,
@@ -57,8 +58,8 @@ impl StorageProvider for GcsNativeProvider {
         Ok(path.to_string())
     }
 
-    async fn download(&self, path: &str) -> Result<Vec<u8>> {
-        let data = self.client
+    async fn download(&self, path: &str) -> Result<bytes::Bytes> {
+        let data: Vec<u8> = self.client
             .download_object(
                 &GetObjectRequest {
                     bucket: self.bucket.clone(),
@@ -70,7 +71,7 @@ impl StorageProvider for GcsNativeProvider {
             .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native download failed: {}", e)))?;
 
-        Ok(data)
+        Ok(Bytes::from(data))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {

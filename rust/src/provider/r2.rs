@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use crate::error::Result;
 use super::{S3Provider, S3ProviderOptions, StorageProvider};
+use bytes::Bytes;
 
 /// R2 wrapper around the generic S3Provider
 pub struct R2Provider {
@@ -31,7 +32,7 @@ impl StorageProvider for R2Provider {
         self.inner.upload(path, data).await
     }
 
-    async fn download(&self, path: &str) -> Result<Vec<u8>> {
+    async fn download(&self, path: &str) -> Result<Bytes> {
         self.inner.download(path).await
     }
 

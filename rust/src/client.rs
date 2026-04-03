@@ -7,6 +7,7 @@ use crate::presign::PresignedUrl;
 use crate::provider::{StorageProvider, S3Provider, S3ProviderOptions, R2Provider, GCSProvider, GcsNativeProvider};
 use std::io::Read;
 use std::sync::Arc;
+use bytes::Bytes;
 
 /// Storefront storage client.
 pub struct Client {
@@ -19,6 +20,8 @@ impl Client {
     /// Create a new Storefront client.
     pub async fn new(config: Config) -> Result<Self> {
         let provider: Box<dyn StorageProvider> = match config.provider {
+            //aws s3 certainly right?
+            //
             Provider::S3 => {
                 let endpoint = config.endpoint.clone().unwrap_or_else(|| "".to_string());
                 Box::new(S3Provider::new(S3ProviderOptions {
@@ -34,6 +37,7 @@ impl Client {
                 let account_id = config.credentials["account_id"].as_str().unwrap_or("");
                 let access_key = config.credentials["access_key"].as_str().unwrap_or("");
                 let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
+                // r2 wraps the s3 provider, so we can reuse the same logic for both
                 Box::new(R2Provider::new(account_id, &config.bucket, access_key, secret_key).await?)
             }
             Provider::GCS => {
@@ -95,7 +99,7 @@ impl Client {
     }
 
     /// Download data from storage.
-    pub async fn download(&self, path: &str) -> Result<Vec<u8>> {
+    pub async fn download(&self, path: &str) -> Result<Bytes> {
         self.provider.download(path).await
     }
 

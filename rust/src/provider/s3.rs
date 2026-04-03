@@ -9,6 +9,7 @@ use aws_sdk_s3::config::Builder as S3ConfigBuilder;
 use aws_sdk_s3::types::ByteStream;
 use std::io::Read;
 use tokio::io::AsyncReadExt;
+use bytes::Bytes;
 
 use crate::error::Result;
 use super::StorageProvider;
@@ -94,7 +95,7 @@ async fn download(&self, path: &str) -> Result<Bytes> {
         .map_err(|err| crate::error::Error::Provider(format!("stream failed: {}", err)))?
         .into_bytes();
     
-    Ok(bytes)
+    Ok(Bytes::from(bytes))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
