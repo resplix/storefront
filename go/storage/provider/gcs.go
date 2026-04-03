@@ -246,42 +246,42 @@ func (p *GCSProvider) Exists(ctx context.Context, path string) (bool, error) {
 }
 
 // PresignURL generates a presigned URL for GCS
-func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*gcs_storage.PresignedURL, error) {
+func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	objectName := strings.TrimPrefix(path, "/")
-	
+
 	// Validate method
 	method = strings.ToUpper(method)
 	if method != "GET" && method != "PUT" && method != "DELETE" {
 		return nil, fmt.Errorf("unsupported method: %s, only GET, PUT, DELETE allowed", method)
 	}
-	
+
 	// Set expiration (max 7 days for GCS signed URLs)
 	if expires > 7*24*time.Hour {
 		return nil, fmt.Errorf("expiration cannot exceed 7 days")
 	}
-	
+
 	// Create signed URL options
 	opts := &gcs_storage.SignedURLOptions{
 		Scheme:  gcs_storage.SigningSchemeV4,
 		Method:  method,
 		Expires: time.Now().Add(expires),
 	}
-	
+
 	// Add content type for PUT requests
 	if method == "PUT" {
 		opts.Headers = []string{"Content-Type: application/octet-stream"}
 	}
-	
+
 	// Generate signed URL
 	url, err := p.bucket.SignedURL(objectName, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate signed URL: %w", err)
 	}
-	
-	return &gcs_storage.PresignedURL{
+
+	return &PresignedURL{
 		URL:       url,
-		ExpiresAt: opts.Expires,
 		Method:    method,
+		ExpiresAt: opts.Expires,
 	}, nil
 }
 
