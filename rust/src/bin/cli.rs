@@ -58,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let config = Config {
                 provider,
                 bucket: bucket.clone(),
-                serde_json::to_value(credentials).unwrap(),
+                credentials: serde_json::to_value(credentials).unwrap(),
                 ..Default::default()
             };
 
@@ -91,7 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let config = Config {
                 provider,
                 bucket: bucket.clone(),
-                serde_json::to_value(credentials).unwrap(),
+                credentials: serde_json::to_value(credentials).unwrap(),
                 ..Default::default()
             };
 
