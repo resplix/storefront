@@ -12,8 +12,11 @@ pub mod provider;
 pub use client::Client;
 pub use config::Config;
 pub use error::{Error, Result};
-pub use path::{Category, PathResolver};
+pub use path::{Category, DefaultResolver, PathResolver};
 pub use presign::PresignedUrl;
+
+// Re-export core types so downstream consumers can reach them directly.
+pub use storefront_core;
 
 #[cfg(test)]
 mod tests {
