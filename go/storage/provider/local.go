@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io"
 	"time"
-    "cloud.google.com/go/storage"
-	//"github.com/Mwangi-Derrick/storefront/go/storage"
 )
 
 // LocalProvider implements local filesystem storage for development
@@ -46,9 +44,10 @@ func (p *LocalProvider) Exists(ctx context.Context, path string) (bool, error) {
 }
 
 // PresignURL for local provider (not really used in development)
-func (p *LocalProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*storage.PresignedURL, error) {
-	return &storage.PresignedURL{
+func (p *LocalProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
+	return &PresignedURL{
 		URL:       fmt.Sprintf("file://%s/%s", p.basePath, path),
+		Method:    method,
 		ExpiresAt: time.Now().Add(expires),
 	}, nil
 }
