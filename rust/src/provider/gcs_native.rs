@@ -1,31 +1,45 @@
 //! Google Cloud Storage native provider (GCS SDK).
 
 use async_trait::async_trait;
-use google_cloud_storage::client::{Client, ClientConfig};
-use google_cloud_storage::http::objects::get::GetObjectRequest;
-use google_cloud_storage::http::objects::delete::DeleteObjectRequest;
-use google_cloud_storage::http::objects::upload::{UploadObjectRequest, UploadType, Media};
-use google_cloud_storage::http::objects::get::Range;
+use google_cloud_storage::client::{Storage, StorageControl};
+use bytes::Bytes;
 use crate::error::Result;
 use super::StorageProvider;
-use bytes::Bytes;
+
+/// Config for GCS native provider.
+#[derive(Debug, Clone)]
+pub struct GcsNativeProviderOptions {
+    pub bucket: String,
+    pub credentials_file: Option<String>,
+    pub project_id: Option<String>,
+}
 
 pub struct GcsNativeProvider {
-    client: Client,
+    client: Storage,
+    control_client: StorageControl,
     bucket: String,
 }
 
 impl GcsNativeProvider {
-    pub async fn new(bucket: &str, credentials_file: Option<&str>) -> Result<Self> {
-        let mut config = ClientConfig::default();
-        if let Some(path) = credentials_file {
-            config = config.with_service_account_key(path);
+    pub async fn new(opts: GcsNativeProviderOptions) -> Result<Self> {
+        if let Some(ref path) = opts.credentials_file {
+            std::env::set_var("GOOGLE_APPLICATION_CREDENTIALS", path);
         }
 
-        let client = Client::new(config);
+        let client = Storage::builder()
+            .build()
+            .await
+            .map_err(|e| crate::error::Error::Provider(format!("gcs native client init failed: {}", e)))?;
+
+        let control_client = StorageControl::builder()
+            .build()
+            .await
+            .map_err(|e| crate::error::Error::Provider(format!("gcs native control client init failed: {}", e)))?;
+
         Ok(Self {
             client,
-            bucket: bucket.to_string(),
+            control_client,
+            bucket: opts.bucket,
         })
     }
 }
@@ -37,50 +51,40 @@ impl StorageProvider for GcsNativeProvider {
         data.read_to_end(&mut buf)
             .map_err(|e| crate::error::Error::Provider(format!("gcs native read failed: {}", e)))?;
 
-        let media = Media {
-            name: path.to_string(),
-            content_type: "application/octet-stream".to_string(),
-            content_length: Some(buf.len() as u64),
-        };
-
+        let payload = Bytes::from(buf);
         self.client
-            .upload_object(
-                &UploadObjectRequest {
-                    bucket: self.bucket.clone(),
-                    ..Default::default()
-                },
-                buf,
-                &UploadType::Simple(media),
-            )
+            .write_object(self.bucket.clone(), path, payload)
+            .send_buffered()
             .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native upload failed: {}", e)))?;
 
         Ok(path.to_string())
     }
 
-    async fn download(&self, path: &str) -> Result<bytes::Bytes> {
-        let data: Vec<u8> = self.client
-            .download_object(
-                &GetObjectRequest {
-                    bucket: self.bucket.clone(),
-                    object: path.to_string(),
-                    ..Default::default()
-                },
-                &Range::default(),
-            )
+    async fn download(&self, path: &str) -> Result<Vec<u8>> {
+        let mut reader = self
+            .client
+            .read_object(self.bucket.clone(), path)
+            .send()
             .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native download failed: {}", e)))?;
 
-        Ok(Bytes::from(data))
+        let mut chunks = Vec::new();
+        while let Some(chunk) = reader.next().await.transpose().map_err(|e| {
+            crate::error::Error::Provider(format!("gcs native stream failed: {}", e))
+        })? {
+            chunks.extend_from_slice(&chunk);
+        }
+
+        Ok(chunks)
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        self.client
-            .delete_object(&DeleteObjectRequest {
-                bucket: self.bucket.clone(),
-                object: path.to_string(),
-                ..Default::default()
-            })
+        self.control_client
+            .delete_object()
+            .set_bucket(self.bucket.clone())
+            .set_object(path.to_string())
+            .send()
             .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native delete failed: {}", e)))?;
 
@@ -88,15 +92,21 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
-        let exists = self.client
-            .get_object(&GetObjectRequest {
-                bucket: self.bucket.clone(),
-                object: path.to_string(),
-                ..Default::default()
-            })
-            .await;
-
-        Ok(exists.is_ok())
+        match self.client.read_object(self.bucket.clone(), path).send().await {
+            Ok(mut reader) => {
+                // Read one chunk to ensure it exists.
+                let _ = reader.next().await.transpose();
+                Ok(true)
+            }
+            Err(e) => {
+                let s = e.to_string();
+                if s.contains("NotFound") || s.contains("404") {
+                    Ok(false)
+                } else {
+                    Err(crate::error::Error::Provider(format!("gcs native exists check failed: {}", e)))
+                }
+            }
+        }
     }
 
     async fn presign_url(&self, _path: &str, _method: &str, _expires_in: u64) -> Result<String> {
