@@ -14,7 +14,17 @@ func main() {
 		BucketName: "media-bucket",
 		ProjectID:  "my-project",
 	})
-	s3 := provider.NewS3Provider("media-bucket", "us-west-2")
+	s3, err := provider.NewS3Provider(provider.S3Config{
+		Bucket:      "media-bucket",
+		Region:      "us-east-1",
+		Endpoint:    "https://s3.amazonaws.com",
+		AccessKey: "AKIA...",
+		SecretKey: "abc123...",
+	})
+	if err != nil {
+		fmt.Println("Error initializing S3 provider:", err)
+		return
+	}
 	local := provider.NewLocalProvider("/tmp/storage")
 
 	fmt.Println("Available providers:")
