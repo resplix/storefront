@@ -1,10 +1,11 @@
 use clap::{Arg, Command};
-use storefront::{Client, Config, Provider};
+use storefront_rs::{Client, Config, Provider};
 use std::collections::HashMap;
+use tracing_subscriber::fmt::init;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    tracing_subscriber::init();
+    init();
 
     let matches = Command::new("storefront-cli")
         .version("0.1.0")
@@ -61,7 +62,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..Default::default()
             };
 
-            let client = Client::new(config).await?;
+            let client: Client = Client::new(config).await?;
             let file = std::fs::File::open(file_path)?;
             client.upload(storage_path, Box::new(file)).await?;
             println!("Upload successful");
@@ -94,7 +95,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ..Default::default()
             };
 
-            let client = Client::new(config).await?;
+            let client: Client = Client::new(config).await?;
             let data = client.download(storage_path).await?;
             std::fs::write(output_path, data)?;
             println!("Download successful");
