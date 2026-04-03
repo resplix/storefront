@@ -7,8 +7,8 @@ use aws_config::retry::RetryConfig;
 use aws_sdk_s3::client::Client as S3Client;
 use aws_sdk_s3::config::Builder as S3ConfigBuilder;
 use aws_sdk_s3::types::ByteStream;
-use std::io::{Read, Seek};
-use tokio_util::io::ReaderStream;
+use std::io::Read;
+use tokio::io::AsyncReadExt;
 
 use crate::error::Result;
 use super::StorageProvider;
@@ -90,10 +90,15 @@ impl StorageProvider for S3Provider {
             .await
             .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
 
-        let bytes = output.body.collect().await
-            .map_err(|err| crate::error::Error::Provider(format!("download collect failed: {}", err)))?;
+        let mut bytes = Vec::with_capacity(output.content_length().max(0) as usize);
+        let mut reader = output.body.into_async_read();
 
-        Ok(bytes.into_bytes().to_vec())
+        reader
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("download stream failed: {}", err)))?;
+
+        Ok(bytes)
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
