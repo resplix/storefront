@@ -66,6 +66,7 @@ impl Config {
             credentials: serde_json::json!({}),
             region: None,
             endpoint: None,
+            gcs_backend: None,
         }
     }
 
