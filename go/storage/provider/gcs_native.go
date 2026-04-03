@@ -45,8 +45,8 @@ func (p *GCSNativeProvider) Upload(ctx context.Context, path string, data io.Rea
 }
 
 func (p *GCSNativeProvider) Download(ctx context.Context, path string) ([]byte, error) {
-	r,_ := p.client.Bucket(p.bucket).Object(path).NewReader(ctx)
-	if err := r.Err(); err != nil {
+	r, err := p.client.Bucket(p.bucket).Object(path).NewReader(ctx)
+	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
