@@ -29,12 +29,13 @@ fn generate_path_py(user_id: &str, category: &str, filename: Option<&str>) -> Py
 }
 
 #[pyfunction]
+#[pyo3(signature = (user_id, category, iso_timestamp, object_id, filename=None))]
 fn generate_path_with_parts_py(
     user_id: &str,
     category: &str,
-    filename: Option<&str>,
     iso_timestamp: &str,
     object_id: &str,
+    filename: Option<&str>,
 ) -> PyResult<String> {
     let category = Category::parse(category).map_err(|err| to_py_value_error(err.to_string()))?;
     let timestamp = iso_timestamp
@@ -50,7 +51,7 @@ fn generate_path_with_parts_py(
 #[pyfunction]
 fn parse_path_py(py: Python<'_>, path: &str) -> PyResult<PyObject> {
     let parts = parse_path(path).map_err(|err| to_py_value_error(err.to_string()))?;
-    let dict = PyDict::new(py);
+    let dict = PyDict::new_bound(py);
     dict.set_item("user_id", parts.user_id)?;
     dict.set_item("category", parts.category)?;
     dict.set_item("month", parts.month)?;
@@ -60,7 +61,7 @@ fn parse_path_py(py: Python<'_>, path: &str) -> PyResult<PyObject> {
 }
 
 #[pymodule]
-fn _storefront_py(_py: Python<'_>, module: &PyModule) -> PyResult<()> {
+fn _storefront_py(_py: Python<'_>, module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(validate_user_id_py, module)?)?;
     module.add_function(wrap_pyfunction!(normalize_category_py, module)?)?;
     module.add_function(wrap_pyfunction!(generate_path_py, module)?)?;
@@ -68,4 +69,3 @@ fn _storefront_py(_py: Python<'_>, module: &PyModule) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(parse_path_py, module)?)?;
     Ok(())
 }
-
