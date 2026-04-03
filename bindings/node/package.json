@@ -1,0 +1,40 @@
+{
+  "name": "@resplix/storefront-node",
+  "version": "0.1.0",
+  "description": "Node.js native bindings for Storefront — storage abstraction for S3, R2, and GCS",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "Apache-2.0 OR MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mwangi-Derrick/storefront"
+  },
+  "keywords": [
+    "storage",
+    "s3",
+    "r2",
+    "gcs",
+    "cloudflare",
+    "rust",
+    "napi"
+  ],
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "*.node"
+  ],
+  "scripts": {
+    "build": "napi build --release",
+    "build:debug": "napi build",
+    "prepublishOnly": "napi build --release"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.0.0"
+  },
+  "engines": {
+    "node": ">= 16"
+  },
+  "napi": {
+    "name": "storefront-node"
+  }
+}
