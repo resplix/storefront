@@ -1,5 +1,5 @@
 use clap::{Arg, Command};
-use storefront_rs::{Client, Config, Provider};
+use storefront_rs::{Client, config::{Config, Provider}};
 use std::collections::HashMap;
 use tracing_subscriber::fmt::init;
 
@@ -58,7 +58,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let config = Config {
                 provider,
                 bucket: bucket.clone(),
-                credentials,
+                serde_json::to_value(credentials).unwrap(),
                 ..Default::default()
             };
 
@@ -91,7 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let config = Config {
                 provider,
                 bucket: bucket.clone(),
-                credentials,
+                serde_json::to_value(credentials).unwrap(),
                 ..Default::default()
             };
 
