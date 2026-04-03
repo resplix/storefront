@@ -9,6 +9,7 @@
 use chrono::{DateTime, Utc};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
+use std::collections::HashMap;
 use storefront_core::{
     generate_path, generate_path_with, normalize_category_name, parse_path, validate_user_id,
     Category,
@@ -109,7 +110,7 @@ pub struct ClientOptions {
     /// Bucket name
     pub bucket: String,
     /// Provider-specific credentials
-    pub credentials: Option<serde_json::Value>,
+    pub credentials: Option<HashMap<String, String>>,
     /// Region (optional)
     pub region: Option<String>,
     /// Endpoint URL (optional, for custom S3-compatible services)
@@ -170,15 +171,12 @@ impl StorefrontClient {
 
         // Map JS credentials object → serde_json::Value
         if let Some(creds) = options.credentials {
-            // Convert camelCase keys to snake_case for the Rust config
-            if let serde_json::Value::Object(map) = creds {
-                let mut snake_map = serde_json::Map::new();
-                for (key, value) in map {
-                    let snake_key = camel_to_snake(&key);
-                    snake_map.insert(snake_key, value);
-                }
-                config = config.with_credentials(serde_json::Value::Object(snake_map));
+            let mut snake_map = serde_json::Map::new();
+            for (key, value) in creds {
+                let snake_key = camel_to_snake(&key);
+                snake_map.insert(snake_key, serde_json::Value::String(value));
             }
+            config = config.with_credentials(serde_json::Value::Object(snake_map));
         }
 
         if let Some(region) = options.region {
