@@ -4,7 +4,7 @@ use crate::config::{Config, Provider, GcsBackend};
 use crate::error::Result;
 use crate::path::{Category, PathResolver, DefaultResolver};
 use crate::presign::PresignedUrl;
-use crate::provider::{StorageProvider, S3Provider, S3ProviderOptions, R2Provider, GCSProvider, GcsNativeProvider};
+use crate::provider::{StorageProvider, S3Provider, S3ProviderOptions, R2Provider, GCSProvider, GcsNativeProvider, GcsNativeProviderOptions};
 use std::io::Read;
 use std::sync::Arc;
 
@@ -54,7 +54,7 @@ impl Client {
                 if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
                     let credentials_file = config.credentials["credentials_file"].as_str().map(|s| s.to_string());
                     let project_id = config.credentials["project_id"].as_str().map(|s| s.to_string());
-                    Box::new(GcsNativeProvider::new(crate::provider::GcsNativeProviderOptions {
+                    Box::new(GcsNativeProvider::new(GcsNativeProviderOptions {
                         bucket: config.bucket.clone(),
                         credentials_file,
                         project_id,
@@ -109,7 +109,7 @@ impl Client {
                 if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
                     let credentials_file = config.credentials["credentials_file"].as_str().map(|s| s.to_string());
                     let project_id = config.credentials["project_id"].as_str().map(|s| s.to_string());
-                    Box::new(GcsNativeProvider::new(crate::provider::GcsNativeProviderOptions {
+                    Box::new(GcsNativeProvider::new(GcsNativeProviderOptions {
                         bucket: config.bucket.clone(),
                         credentials_file,
                         project_id,

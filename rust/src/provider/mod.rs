@@ -9,7 +9,7 @@ pub mod local;
 pub use s3::{S3Provider, S3ProviderOptions};
 pub use r2::R2Provider;
 pub use gcs::GCSProvider;
-pub use gcs_native::GcsNativeProvider;
+pub use gcs_native::{GcsNativeProvider, GcsNativeProviderOptions};
 
 use async_trait::async_trait;
 use std::io::Read;
