@@ -14,7 +14,7 @@ pub struct LocalProvider {
 impl StorageProvider for LocalProvider {
     async fn upload(&self, _path: &str, _data: Box<dyn Read + Send>) -> Result<String> {
         // TODO: Implement local file write
-        Ok(format!("local://{}", path))
+        Ok(format!("local://{}", _path))
     }
 
     async fn download(&self, _path: &str) -> Result<Vec<u8>> {
