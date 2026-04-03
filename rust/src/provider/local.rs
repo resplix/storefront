@@ -12,22 +12,22 @@ pub struct LocalProvider {
 
 #[async_trait]
 impl StorageProvider for LocalProvider {
-    async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String> {
+    async fn upload(&self, _path: &str, _data: Box<dyn Read + Send>) -> Result<String> {
         // TODO: Implement local file write
         Ok(format!("local://{}", path))
     }
 
-    async fn download(&self, path: &str) -> Result<Vec<u8>> {
+    async fn download(&self, _path: &str) -> Result<Vec<u8>> {
         // TODO: Implement local file read
         Ok(Vec::new())
     }
 
-    async fn delete(&self, path: &str) -> Result<()> {
+    async fn delete(&self, _path: &str) -> Result<()> {
         // TODO: Implement local file delete
         Ok(())
     }
 
-    async fn exists(&self, path: &str) -> Result<bool> {
+    async fn exists(&self, _path: &str) -> Result<bool> {
         // TODO: Implement local file exists check
         Ok(false)
     }
