@@ -363,9 +363,10 @@ When you use Storefront:
 ## Roadmap
 
 - [ ] **v0.2:** Multi-part upload support (> 5GB files)
-- [ ] **v0.3:** Bandwidth metering and quota enforcement
-- [ ] **v0.4:** Event webhooks on upload completion
-- [ ] **v0.5:** Built-in malware scanning integration
+- [ ] **v0.3:** Streaming pipes (Receiver<Bytes>/Sender<Bytes>)
+- [ ] **v0.4:** Bandwidth metering and quota enforcement
+- [ ] **v0.5:** Event webhooks on upload completion
+- [ ] **v0.6:** Built-in malware scanning integration
 - [ ] **v1.0:** Stable API, full documentation, production hardening
 
 ---
