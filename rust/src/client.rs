@@ -209,19 +209,21 @@ mod tests {
     use super::*;
     use crate::config::Provider;
 
-    #[test]
-    fn test_client_creation() {
+    #[tokio::test]
+    async fn test_client_creation() -> Result<(), Box<dyn std::error::Error>> {
         let config = Config::new(Provider::Local, "test-bucket");
-        let client = Client::new(config);
+        let client = Client::new(config).await?;
         assert_eq!(client.config().bucket, "test-bucket");
+        Ok(())
     }
 
-    #[test]
-    fn test_path_generation() {
+    #[tokio::test]
+    async fn test_path_generation() -> Result<(), Box<dyn std::error::Error>> {
         let config = Config::new(Provider::Local, "test-bucket");
-        let client = Client::new(config);
+        let client = Client::new(config).await?;
         let path = client.path_for("user-123", Category::Avatars, Some("avatar.jpg"));
         assert!(path.contains("user-123"));
         assert!(path.contains("avatars"));
+        Ok(())
     }
 }
