@@ -3,15 +3,14 @@
 use async_trait::async_trait;
 use aws_config::meta::region::RegionProviderChain;
 use aws_config::retry::RetryConfig;
+use aws_credential_types::Credentials;
 use aws_sdk_s3::client::Client as S3Client;
 use aws_sdk_s3::config::Builder as S3ConfigBuilder;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::primitives::ByteStream;
-use aws_types::credentials::Credentials;
 use aws_types::region::Region;
 use std::io::Read;
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
 
 use crate::error::Result;
 use super::StorageProvider;
@@ -141,16 +140,32 @@ async fn download(&self, path: &str) -> Result<Vec<u8>> {
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
-        let presigner = PresigningConfig::expires_in(Duration::from_secs(expires_in))?;
+        let presigner = PresigningConfig::expires_in(Duration::from_secs(expires_in))
+            .map_err(|err| crate::error::Error::Provider(format!("presigning config failed: {}", err)))?;
 
-        let request = match method.to_uppercase().as_str() {
-            "GET" => self.client.get_object().bucket(&self.bucket).key(path).presigned(presigner).await,
-            "PUT" => self.client.put_object().bucket(&self.bucket).key(path).presigned(presigner).await,
-            _ => return Err(crate::error::Error::Provider(format!("unsupported presign method: {}", method))),
+        let signed_url = if method.eq_ignore_ascii_case("GET") {
+            let signed = self.client
+                .get_object()
+                .bucket(&self.bucket)
+                .key(path)
+                .presigned(presigner)
+                .await
+                .map_err(|err| crate::error::Error::Provider(format!("presign failed: {}", err)))?;
+            signed.uri().to_string()
+        } else if method.eq_ignore_ascii_case("PUT") {
+            let signed = self.client
+                .put_object()
+                .bucket(&self.bucket)
+                .key(path)
+                .presigned(presigner)
+                .await
+                .map_err(|err| crate::error::Error::Provider(format!("presign failed: {}", err)))?;
+            signed.uri().to_string()
+        } else {
+            return Err(crate::error::Error::Provider(format!("unsupported presign method: {}", method)));
         };
 
-        let signed = request.map_err(|err| crate::error::Error::Provider(format!("presign failed: {}", err)))?;
-        Ok(signed.uri().to_string())
+        Ok(signed_url)
     }
 }
 
