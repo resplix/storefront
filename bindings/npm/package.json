@@ -1,0 +1,16 @@
+{
+  "name": "@resplix/storefront-wasm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WASM bindings for the Storefront core path/schema primitives",
+  "type": "module",
+  "files": [
+    "pkg",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "wasm-pack build crate --target bundler --out-dir pkg",
+    "build:web": "wasm-pack build crate --target web --out-dir pkg-web"
+  }
+}
+
