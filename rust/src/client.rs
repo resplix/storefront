@@ -7,7 +7,6 @@ use crate::presign::PresignedUrl;
 use crate::provider::{StorageProvider, S3Provider, S3ProviderOptions, R2Provider, GCSProvider, GcsNativeProvider};
 use std::io::Read;
 use std::sync::Arc;
-use bytes::Bytes;
 
 /// Lifecycle policy for storage management
 #[derive(Debug, Clone)]
@@ -53,8 +52,13 @@ impl Client {
             }
             Provider::GCS => {
                 if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
-                    let credentials_file = config.credentials["credentials_file"].as_str();
-                    Box::new(GcsNativeProvider::new(&config.bucket, credentials_file).await?)
+                    let credentials_file = config.credentials["credentials_file"].as_str().map(|s| s.to_string());
+                    let project_id = config.credentials["project_id"].as_str().map(|s| s.to_string());
+                    Box::new(GcsNativeProvider::new(crate::provider::GcsNativeProviderOptions {
+                        bucket: config.bucket.clone(),
+                        credentials_file,
+                        project_id,
+                    }).await?)
                 } else {
                     let access_key = config.credentials["access_key"].as_str().unwrap_or("");
                     let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
@@ -103,8 +107,13 @@ impl Client {
             }
             Provider::GCS => {
                 if let Some(GcsBackend::GoogleNative) = config.gcs_backend {
-                    let credentials_file = config.credentials["credentials_file"].as_str();
-                    Box::new(GcsNativeProvider::new(&config.bucket, credentials_file).await?)
+                    let credentials_file = config.credentials["credentials_file"].as_str().map(|s| s.to_string());
+                    let project_id = config.credentials["project_id"].as_str().map(|s| s.to_string());
+                    Box::new(GcsNativeProvider::new(crate::provider::GcsNativeProviderOptions {
+                        bucket: config.bucket.clone(),
+                        credentials_file,
+                        project_id,
+                    }).await?)
                 } else {
                     let access_key = config.credentials["access_key"].as_str().unwrap_or("");
                     let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
@@ -153,7 +162,7 @@ impl Client {
     }
 
     /// Download data from storage.
-    pub async fn download(&self, path: &str) -> Result<Bytes> {
+    pub async fn download(&self, path: &str) -> Result<Vec<u8>> {
         self.provider.download(path).await
     }
 
@@ -187,7 +196,7 @@ impl Client {
     }
 
     /// Apply lifecycle policies to the storage provider.
-    pub async fn apply_policies(&self, policies: LifecyclePolicies) -> Result<()> {
+    pub async fn apply_policies(&self, _policies: LifecyclePolicies) -> Result<()> {
         // Note: This is a placeholder. Actual implementation depends on provider capabilities.
         // For S3-compatible providers, this would use bucket lifecycle configurations.
         // For now, return not implemented error.
@@ -197,7 +206,7 @@ impl Client {
     /// Create a client with primary and fallback providers.
     pub async fn with_fallback(primary_config: Config, fallback_config: Config) -> Result<Self> {
         let primary_client = Self::new(primary_config).await?;
-        let fallback_client = Self::new(fallback_config).await?;
+        let _fallback_client = Self::new(fallback_config).await?;
         // For now, return primary client. Full failover logic would require a wrapper provider.
         // TODO: Implement failover provider that tries primary first, then fallback on failure.
         Ok(primary_client)
