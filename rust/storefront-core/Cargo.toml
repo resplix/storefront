@@ -1,0 +1,15 @@
+[package]
+name = "storefront-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Resplix, Inc."]
+license = "Apache-2.0 OR MIT"
+description = "Core path and schema primitives for Storefront"
+repository = "https://github.com/Mwangi-Derrick/storefront"
+
+[dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "1.0"
+uuid = { version = "1.0", features = ["v4", "serde"] }
+
