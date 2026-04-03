@@ -30,3 +30,5 @@ target/
 # Contains mutation testing data
 **/mutants.out*/
 #.idea/
+
+**/node_modules/
