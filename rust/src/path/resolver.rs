@@ -1,9 +1,11 @@
 //! Path resolution interface and implementations.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use once_cell::sync::Lazy;
 
 /// Content category for path organization.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Category {
     /// User avatars and profile pictures
@@ -14,26 +16,47 @@ pub enum Category {
     Models,
     /// Temporary/scratch storage
     Temporary,
+    /// Custom category
+    Custom(String),
 }
 
+static CUSTOM_CATEGORIES: Lazy<std::sync::Mutex<HashMap<String, Category>>> = Lazy::new(|| {
+    std::sync::Mutex::new(HashMap::new())
+});
+
 impl Category {
-    pub fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             Category::Avatars => "avatars",
             Category::Uploads => "uploads",
             Category::Models => "models",
             Category::Temporary => "temporary",
+            Category::Custom(s) => s,
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn from_str(s: &str) -> Self {
         match s {
-            "avatars" => Some(Category::Avatars),
-            "uploads" => Some(Category::Uploads),
-            "models" => Some(Category::Models),
-            "temporary" => Some(Category::Temporary),
-            _ => None,
+            "avatars" => Category::Avatars,
+            "uploads" => Category::Uploads,
+            "models" => Category::Models,
+            "temporary" => Category::Temporary,
+            _ => {
+                let categories = CUSTOM_CATEGORIES.lock().unwrap();
+                if let Some(cat) = categories.get(s) {
+                    cat.clone()
+                } else {
+                    Category::Custom(s.to_string())
+                }
+            }
         }
+    }
+
+    /// Register a custom category
+    pub fn register(name: &str) -> Self {
+        let cat = Category::Custom(name.to_string());
+        CUSTOM_CATEGORIES.lock().unwrap().insert(name.to_string(), cat.clone());
+        cat
     }
 }
 
