@@ -32,7 +32,7 @@ impl StorageProvider for R2Provider {
         self.inner.upload(path, data).await
     }
 
-    async fn download(&self, path: &str) -> Result<Bytes> {
+    async fn download(&self, path: &str) -> Result<Vec<u8>> {
         self.inner.download(path).await
     }
 
@@ -46,18 +46,5 @@ impl StorageProvider for R2Provider {
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
         self.inner.presign_url(path, method, expires_in).await
-    }
-}
-
-
-            .key(path)
-            .presigned(expires_in as i64)
-            .await
-            .context("Failed to generate presigned URL for R2")?;
-            //we will use a placeholder URL for now until we implement the actual presigning logic
-        Ok(format!(
-            "https://r2.example.com/{}?method={}&expires={}",
-            path, method, expires_in
-        ))
     }
 }
