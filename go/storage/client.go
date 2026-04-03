@@ -286,7 +286,7 @@ func NewWithFallback(ctx context.Context, primaryConfig, fallbackConfig *Config)
 		return nil, NewErrorWithCause(ErrorTypeConfig, "primary client creation failed", err)
 	}
 
-	fallbackClient, err := NewClient(ctx, fallbackConfig)
+	_, err = NewClient(ctx, fallbackConfig)
 	if err != nil {
 		return nil, NewErrorWithCause(ErrorTypeConfig, "fallback client creation failed", err)
 	}
