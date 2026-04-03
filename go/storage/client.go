@@ -43,16 +43,30 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 
 	switch config.Provider {
 	case ProviderR2:
-		providerInst = &provider.R2Provider{
-			bucket:   config.Bucket,
-			endpoint: config.Endpoint,
+		p,err := provider.NewR2Provider(provider.R2Config{
+			Bucket:   config.Bucket,
+			Endpoint: config.Endpoint,
+			AccountID: config.Credentials["account_id"].(string),
+			AccessKey: config.Credentials["access_key_id"].(string),
+			SecretKey: config.Credentials["secret_access_key"].(string),
+		})
+		if err != nil {
+			return nil, NewErrorWithCause(ErrorTypeProvider, "r2 provider init failed", err)
 		}
+		providerInst = p
 	case ProviderS3:
-		providerInst = &provider.S3Provider{
-			bucket:   config.Bucket,
-			region:   config.Region,
-			endpoint: config.Endpoint,
+		p, err := provider.NewS3Provider(
+			provider.S3Config{
+				Bucket:      config.Bucket,
+				Region:          config.Region,
+				Endpoint:        config.Endpoint,
+				AccessKey:     config.Credentials["access_key_id"].(string),
+				SecretKey: config.Credentials["secret_access_key"].(string),
+			})
+		if err != nil {
+			return nil, NewErrorWithCause(ErrorTypeProvider, "s3 provider init failed", err)
 		}
+		providerInst = p
 	case ProviderGCS:
 		if config.GCSNative {
 			p, err := provider.NewGCSProvider(ctx, provider.GCSConfig{
@@ -66,14 +80,26 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 			}
 			providerInst = p
 		} else {
-			providerInst = &provider.S3Provider{
-				bucket:   config.Bucket,
-				region:   config.Region,
-				endpoint: config.Endpoint,
+			p, err := provider.NewS3Provider(
+				provider.S3Config{
+					Bucket:      config.Bucket,
+					Region:          config.Region,
+					Endpoint:        "https://storage.googleapis.com",
+					AccessKey:     config.Credentials["access_key_id"].(string),
+					SecretKey: config.Credentials["secret_access_key"].(string),
+				})
+			if err != nil {
+				return nil, NewErrorWithCause(ErrorTypeProvider, "s3 provider init failed", err)
 			}
+			providerInst = p
+
 		}
 	case ProviderLocal:
-		providerInst = &provider.LocalProvider{basePath: config.Endpoint}
+		p := provider.NewLocalProvider("./data")
+		if p == nil {
+			return nil, NewErrorWithCause(ErrorTypeProvider, "local provider init failed", nil)
+		}
+		providerInst = p
 	default:
 		return nil, NewError(ErrorTypeConfig, "unsupported provider")
 	}
@@ -94,38 +120,58 @@ func (c *Client) PathFor(userID string, category Category, filename string) (str
 
 // Upload stores data in the configured provider
 func (c *Client) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
-	// TODO: Route to appropriate provider
-	return path, nil
+	if c.provider == nil {
+		return "", NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Upload(ctx, path, data)
 }
 
 // Download retrieves data from the configured provider
 func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
-	// TODO: Route to appropriate provider
-	return nil, nil
+	if c.provider == nil {
+		return nil, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Download(ctx, path)
 }
 
 // Delete removes data from the configured provider
 func (c *Client) Delete(ctx context.Context, path string) error {
-	// TODO: Route to appropriate provider
-	return nil
+	if c.provider == nil {
+		return NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Delete(ctx, path)
 }
 
 // Exists checks if an object exists
 func (c *Client) Exists(ctx context.Context, path string) (bool, error) {
-	// TODO: Route to appropriate provider
-	return false, nil
+	if c.provider == nil {
+		return false, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Exists(ctx, path)
 }
 
 // PresignUpload generates a presigned URL for uploads
 func (c *Client) PresignUpload(ctx context.Context, path string, expires time.Duration) (*PresignedURL, error) {
-	// TODO: Route to appropriate provider
-	return nil, nil
+	if c.provider == nil {
+		return nil, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	purl, err := c.provider.PresignURL(ctx, path, "PUT", expires)
+	if err != nil {
+		return nil, NewErrorWithCause(ErrorTypeProvider, "presign upload failed", err)
+	}
+	return &PresignedURL{URL: purl.URL, ExpiresAt: purl.ExpiresAt}, nil
 }
 
 // PresignDownload generates a presigned URL for downloads
 func (c *Client) PresignDownload(ctx context.Context, path string, expires time.Duration) (*PresignedURL, error) {
-	// TODO: Route to appropriate provider
-	return nil, nil
+	if c.provider == nil {
+		return nil, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	purl, err := c.provider.PresignURL(ctx, path, "GET", expires)
+	if err != nil {
+		return nil, NewErrorWithCause(ErrorTypeProvider, "presign download failed", err)
+	}
+	return &PresignedURL{URL: purl.URL, ExpiresAt: purl.ExpiresAt}, nil
 }
 
 // Config returns the underlying configuration
