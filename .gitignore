@@ -32,3 +32,23 @@ target/
 #.idea/
 
 **/node_modules/
+
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+*.pyo
+*.pyd
+
+# Also ignore these common Python artifacts:
+**/.pytest_cache/
+**/.coverage
+**/htmlcov/
+**/.tox/
+**/.mypy_cache/
+**/.ruff_cache/
+.env/
+**/.venv/
+**/env/
+**/ENV/
