@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "storefront-py"
+version = "0.1.0"
+description = "Python bindings for Storefront core path and schema primitives"
+requires-python = ">=3.9"
+
+[tool.maturin]
+module-name = "storefront_py._storefront_py"
+python-source = "python"
+
