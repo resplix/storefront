@@ -1,5 +1,5 @@
 // Example: Multi-provider setup
-use storefront_rs::{Client, Config, Provider};
+use storefront_rs::{Client, config::{Config, Provider}};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -15,10 +15,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let local_config = Config::new(Provider::Local, "storage-bucket");
 
     // Create clients
-    let _r2_client = Client::new(r2_config);
-    let _gcs_client = Client::new(gcs_config);
-    let _s3_client = Client::new(s3_config);
-    let _local_client = Client::new(local_config);
+    let _r2_client = Client::new(r2_config).await?;
+    let _gcs_client = Client::new(gcs_config).await?;
+    let _s3_client = Client::new(s3_config).await?;
+    let _local_client = Client::new(local_config).await?;
 
     println!("All providers configured successfully!");
 

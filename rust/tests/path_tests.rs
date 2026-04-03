@@ -1,12 +1,12 @@
 // Path generation tests
 #[cfg(test)]
 mod tests {
-    use storefront_rs::{path::Category, Client, Config, Provider};
+    use storefront_rs::{path::Category, Client, config::{Config, Provider}};
 
-    #[test]
-    fn test_path_generation() {
+    #[tokio::test]
+    async fn test_path_generation() {
         let config = Config::new(Provider::Local, "test-bucket");
-        let client = Client::new(config);
+        let client = Client::new(config).await.unwrap();
 
         let path = client.path_for("user-123", Category::Avatars, Some("avatar.jpg"));
         assert!(path.contains("user-123"));
@@ -14,10 +14,10 @@ mod tests {
         assert!(path.ends_with(".jpg"));
     }
 
-    #[test]
-    fn test_path_without_filename() {
+    #[tokio::test]
+    async fn test_path_without_filename() {
         let config = Config::new(Provider::Local, "test-bucket");
-        let client = Client::new(config);
+        let client = Client::new(config).await.unwrap();
 
         let path = client.path_for("user-456", Category::Uploads, None);
         assert!(path.contains("user-456"));
