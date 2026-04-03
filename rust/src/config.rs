@@ -57,6 +57,19 @@ pub struct Config {
     pub gcs_backend: Option<GcsBackend>,
 }
 
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            provider: Provider::Local,
+            bucket: "default".to_string(),
+            credentials: serde_json::json!({}),
+            region: None,
+            endpoint: None,
+            gcs_backend: None,
+        }
+    }
+}
+
 impl Config {
     /// Create a new configuration.
     pub fn new(provider: Provider, bucket: impl Into<String>) -> Self {
