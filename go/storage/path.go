@@ -17,6 +17,34 @@ const (
 	CategoryTemporary Category = "temporary"
 )
 
+var customCategories = make(map[string]Category)
+
+// RegisterCategory registers a custom category
+func RegisterCategory(name string) Category {
+	cat := Category(name)
+	customCategories[name] = cat
+	return cat
+}
+
+// GetCategory returns a category by name, including custom ones
+func GetCategory(name string) (Category, bool) {
+	if cat, ok := customCategories[name]; ok {
+		return cat, true
+	}
+	switch name {
+	case "avatars":
+		return CategoryAvatars, true
+	case "uploads":
+		return CategoryUploads, true
+	case "models":
+		return CategoryModels, true
+	case "temporary":
+		return CategoryTemporary, true
+	default:
+		return "", false
+	}
+}
+
 // String returns the string representation
 func (c Category) String() string {
 	return string(c)
