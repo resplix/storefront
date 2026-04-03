@@ -2,14 +2,16 @@
 
 use async_trait::async_trait;
 use aws_config::meta::region::RegionProviderChain;
-use aws_config::Credentials;
 use aws_config::retry::RetryConfig;
 use aws_sdk_s3::client::Client as S3Client;
 use aws_sdk_s3::config::Builder as S3ConfigBuilder;
-use aws_sdk_s3::types::ByteStream;
+use aws_sdk_s3::presigning::PresigningConfig;
+use aws_sdk_s3::primitives::ByteStream;
+use aws_types::credentials::Credentials;
+use aws_types::region::Region;
 use std::io::Read;
+use std::time::Duration;
 use tokio::io::AsyncReadExt;
-use bytes::Bytes;
 
 use crate::error::Result;
 use super::StorageProvider;
@@ -32,7 +34,12 @@ pub struct S3ProviderOptions {
 
 impl S3Provider {
     pub async fn new(opts: S3ProviderOptions) -> Result<Self> {
-        let region_provider = RegionProviderChain::first_try(opts.region.clone());
+        let region_provider = if opts.region.is_empty() {
+            RegionProviderChain::default_provider()
+        } else {
+            RegionProviderChain::first_try(Some(Region::new(opts.region.clone())))
+                .or_default_provider()
+        };
 
         let shared_config = aws_config::from_env()
             .region(region_provider)
@@ -41,7 +48,7 @@ impl S3Provider {
                 opts.secret_key,
                 None,
                 None,
-                "static"
+                "static",
             ))
             .retry_config(RetryConfig::standard())
             .endpoint_url(opts.endpoint)
@@ -82,20 +89,23 @@ impl StorageProvider for S3Provider {
         Ok(path.to_string())
     }
 
-async fn download(&self, path: &str) -> Result<Bytes> {
-    let output = self.client
-        .get_object()
-        .bucket(&self.bucket)
-        .key(path)
-        .send()
-        .await
-        .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
+async fn download(&self, path: &str) -> Result<Vec<u8>> {
+        let output = self.client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
 
-    let bytes = output.body.collect().await
-        .map_err(|err| crate::error::Error::Provider(format!("stream failed: {}", err)))?
-        .into_bytes();
-    
-    Ok(Bytes::from(bytes))
+        let bytes = output
+            .body
+            .collect()
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("stream failed: {}", err)))?
+            .into_bytes();
+
+        Ok(bytes.to_vec())
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
@@ -131,7 +141,7 @@ async fn download(&self, path: &str) -> Result<Bytes> {
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
-        let presigner = aws_sdk_s3::presigning::config::PresigningConfig::expires_in(std::time::Duration::from_secs(expires_in))?;
+        let presigner = PresigningConfig::expires_in(Duration::from_secs(expires_in))?;
 
         let request = match method.to_uppercase().as_str() {
             "GET" => self.client.get_object().bucket(&self.bucket).key(path).presigned(presigner).await,
