@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	gcs_storage "cloud.google.com/go/storage"
@@ -44,7 +45,7 @@ func (p *GCSNativeProvider) Upload(ctx context.Context, path string, data io.Rea
 }
 
 func (p *GCSNativeProvider) Download(ctx context.Context, path string) ([]byte, error) {
-	r := p.client.Bucket(p.bucket).Object(path).NewReader(ctx)
+	r,_ := p.client.Bucket(p.bucket).Object(path).NewReader(ctx)
 	if err := r.Err(); err != nil {
 		return nil, err
 	}
@@ -72,7 +73,31 @@ func (p *GCSNativeProvider) Exists(ctx context.Context, path string) (bool, erro
 	return true, nil
 }
 
-func (p *GCSNativeProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*gcs_storage.PresignedURL, error) {
-	// TODO: implement object signed URL generation with google cloud storage.
-	return nil, fmt.Errorf("gcs native presign url not yet implemented")
+func (p *GCSNativeProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
+	objectName := strings.TrimPrefix(path, "/")
+	method = strings.ToUpper(method)
+	if method != "GET" && method != "PUT" && method != "DELETE" {
+		return nil, fmt.Errorf("unsupported method: %s", method)
+	}
+	if expires > 7*24*time.Hour {
+		return nil, fmt.Errorf("expiration cannot exceed 7 days")
+	}
+
+	// GCS signed URL requires credentials with signing capability
+	opts := &gcs_storage.SignedURLOptions{
+		Scheme:  gcs_storage.SigningSchemeV4,
+		Method:  method,
+		Expires: time.Now().Add(expires),
+	}
+
+	url, err := gcs_storage.SignedURL(p.bucket, objectName, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate GCS signed URL: %w", err)
+	}
+
+	return &PresignedURL{
+		URL:       url,
+		Method:    method,
+		ExpiresAt: opts.Expires,
+	}, nil
 }
