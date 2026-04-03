@@ -6,6 +6,11 @@ pub mod gcs_native;
 pub mod s3;
 pub mod local;
 
+pub use s3::{S3Provider, S3ProviderOptions};
+pub use r2::R2Provider;
+pub use gcs::GCSProvider;
+pub use gcs_native::GcsNativeProvider;
+
 use async_trait::async_trait;
 use std::io::Read;
 use crate::error::Result;
