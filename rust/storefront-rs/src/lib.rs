@@ -1,6 +1,7 @@
 //! # Storefront
 //!
-//! Polyglot storage abstraction for R2, GCS, and S3 with unified path logic.
+//! Polyglot storage abstraction for S3-compatible backends, GCS, and local storage
+//! with unified path logic.
 
 pub mod client;
 pub mod config;
