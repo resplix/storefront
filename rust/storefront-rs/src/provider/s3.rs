@@ -100,7 +100,81 @@ impl StorageProvider for S3Provider {
 
         Ok(path.to_string())
     }
+    
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        part_size: u64,
+    ) -> Result<String> {
+        let bucket = &self.bucket;
+        let key = path;
+        
+        let multipart_res = self.client
+            .create_multipart_upload()
+            .bucket(bucket)
+            .key(&key)
+            .send()
+            .await
+            .map_err(|err| crate::error::Error::Provider(format!("upload failed: {}", err)))?;
 
+        let upload_id = multipart_res.upload_id().context("No upload ID")?;
+        let mut completed_parts: Vec<CompletedPart> = Vec::new();
+        
+        let chunk_size = part_size as usize * 1024 * 1024;
+        let mut buffer = BytesMut::with_capacity(chunk_size);
+
+        let mut part_number = 1;
+        loop {
+            while buffer.len() < chunk_size {
+                let n = reader.read_buf(&mut buffer).await?;
+                if n == 0 { break; }
+            }
+
+            if buffer.is_empty() { break; }
+
+            let upload_size = buffer.len().min(chunk_size);
+            let chunk = buffer.split_to(upload_size).freeze();
+            let body = ByteStream::from(chunk);
+            
+            let upload_part_res = self.client
+                .upload_part()
+                .bucket(bucket)
+                .key(&key)
+                .upload_id(upload_id)
+                .part_number(part_number)
+                .body(body)
+                .send()
+                .await
+                .context(format!("Failed to upload part {} to R2", part_number))?;
+
+            completed_parts.push(
+                CompletedPart::builder()
+                    .e_tag(upload_part_res.e_tag().unwrap_or_default())
+                    .part_number(part_number)
+                    .build(),
+            );
+
+            part_number += 1;
+        }
+
+        self.client
+            .complete_multipart_upload()
+            .bucket(bucket)
+            .key(&key)
+            .upload_id(upload_id)
+            .multipart_upload(
+                CompletedMultipartUpload::builder()
+                    .set_parts(Some(completed_parts))
+                    .build(),
+            )
+            .send()
+            .await
+            .context("Failed to complete multipart upload in R2")?;
+
+        Ok(path.to_string())
+    }
+    
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let output = self.client
             .get_object()
