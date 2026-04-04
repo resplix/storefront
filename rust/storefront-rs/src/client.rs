@@ -2,7 +2,7 @@
 
 use crate::config::{Config, GcsBackend, Provider};
 use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::presign::PresignedUrl;
 use crate::provider::{
@@ -234,6 +234,11 @@ impl Client {
     /// Report the lifecycle-related capabilities of the active provider.
     pub async fn capabilities(&self) -> Result<ProviderCapabilities> {
         self.provider.capabilities().await
+    }
+
+    /// Trigger or inspect a provider-native restore flow.
+    pub async fn restore(&self, path: &str) -> Result<RestoreStatus> {
+        self.provider.restore(path).await
     }
 
     /// Generate a presigned URL for temporary access.
