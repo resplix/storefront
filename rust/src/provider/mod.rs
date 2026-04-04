@@ -12,17 +12,21 @@ pub use gcs::GCSProvider;
 pub use gcs_native::{GcsNativeProvider, GcsNativeProviderOptions};
 
 use async_trait::async_trait;
-use std::io::Read;
 use crate::error::Result;
 
 /// Trait for storage provider implementations.
 #[async_trait]
 pub trait StorageProvider: Send + Sync {
     /// Upload data to the specified path.
-    async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String>;
+    async fn upload(
+        &self, 
+        path: &str, 
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        content_length: Option<u64>,
+    ) -> Result<String>;
 
     /// Download data from the specified path.
-    async fn download(&self, path: &str) -> Result<Vec<u8>>;
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
     /// Delete data at the specified path.
     async fn delete(&self, path: &str) -> Result<()>;
