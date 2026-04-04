@@ -74,6 +74,43 @@ impl StorageProvider for GcsNativeProvider {
         Ok(path.to_string())
     }
 
+    async fn upload_multi_part(&self, path: &str, mut data: Box<dyn AsyncRead + Send + Unpin + 'static>, part_size: u64) -> Result<String> {
+        let mut chunk_buffer = vec![0; part_size as usize];
+        let mut part_number = 1;
+        let mut upload_id = String::new();
+        let mut etags = Vec::new();
+
+        loop {
+            let bytes_read = data.read(&mut chunk_buffer).await.map_err(|e| crate::error::Error::Provider(format!("gcs native read failed: {}", e)))?;
+            if bytes_read == 0 {
+                break;
+            }
+
+            let chunk = Bytes::copy_from_slice(&chunk_buffer[..bytes_read]);
+            
+            if part_number == 1 {
+                let upload = self.client.create_upload(self.bucket.clone(), path).send().await.map_err(|e| crate::error::Error::Provider(format!("gcs native create upload failed: {}", e)))?;
+                upload_id = upload.upload_id;
+            }
+
+            let etag = self.client.upload_part(self.bucket.clone(), path, upload_id.clone(), part_number, chunk).send().await.map_err(|e| crate::error::Error::Provider(format!("gcs native upload part failed: {}", e)))?;
+            etags.push(etag);
+            part_number += 1;
+        }
+
+        let mut parts = Vec::new();
+        for (i, etag) in etags.iter().enumerate() {
+            parts.push(google_cloud_storage::types::ObjectPart {
+                part_number: (i + 1) as i32,
+                etag: etag.clone(),
+            });
+        }
+
+        self.client.compose_object(self.bucket.clone(), path, parts).send().await.map_err(|e| crate::error::Error::Provider(format!("gcs native compose object failed: {}", e)))?;
+
+        Ok(path.to_string())
+    }
+
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let mut reader = self
             .client
