@@ -18,6 +18,17 @@ use crate::error::Result;
 #[async_trait]
 pub trait StorageProvider: Send + Sync {
     /// Upload data to the specified path.
+    /// Upload data from an async stream to the given path.
+    ///
+    /// # Zero-Copy Streaming
+    /// If `content_length` is provided, the provider can stream data directly to the cloud
+    /// with minimal memory overhead (typically ~64KB).
+    ///
+    /// # Buffering Fallback
+    /// If `content_length` is `None`, the provider may have to buffer the entire stream
+    /// in memory to calculate the size before sending the HTTP request (S3/GCS requirement for standard PUT).
+    /// Use `upload_multi_part` or the high-level `Client::upload` to automatically handle large/unknown streams
+    /// via chunked multipart uploads.
     async fn upload(
         &self, 
         path: &str, 
@@ -25,6 +36,11 @@ pub trait StorageProvider: Send + Sync {
         content_length: Option<u64>,
     ) -> Result<String>;
 
+    /// Upload data using multipart/resumable strategy for large or unknown-size streams.
+    ///
+    /// This method allows fine-grained control over the `part_size` (chunk size).
+    /// It ensures that only one part is held in memory at a time, making it ideal for 
+    /// massive files (e.g., 100GB+) or infinite streams (e.g., database dumps).
     async fn upload_multi_part(
         &self, 
         path: &str, 
