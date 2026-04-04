@@ -154,18 +154,20 @@ impl Client {
     where
         R: AsyncRead + Send + Unpin + 'static,
     {
-        const DEFAULT_PART_SIZE: u64 = 5 * 1024 * 1024;
+        const DEFAULT_PART_SIZE: u64 = 5 * 1024 * 1024; // 5MB
+        const MAX_PART_SIZE: u64 = 5 * 1024 * 1024 * 1024; // 5GB
         tracing::info!("Uploading to path (zero-copy): {}", path);
         match content_length {
-            Some(length) => {
-                tracing::info!("Content length is provided, using upload for path: {}", path);
-                let result = self.provider.upload(path, Box::new(data), length).await;
-                if let Err(ref e) = result {
-                    tracing::error!("Upload failed for path {}: {:?}", path, e);
-                } else {
-                    tracing::debug!("Upload successful for path: {}", path);
-                }
-                result
+            Some(length) if length < MAX_PART_SIZE => {
+                // Small file - single upload
+                tracing::info!("Small file ({} bytes), using direct upload", length);
+                self.provider.upload(path, Box::new(data), length).await
+            }
+            //if length is provided but greater than MAX_PART_SIZE (5GB)
+            Some(length) if length > MAX_PART_SIZE => {
+                // Large file - multipart upload
+                tracing::info!("Large file ({} bytes), using multipart upload", length);
+                self.provider.upload_multi_part(path, Box::new(data), DEFAULT_PART_SIZE).await
             }
             None => {
               tracing::info!("Content length is not provided, using multi-part upload for path: {}", path);
