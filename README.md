@@ -79,7 +79,7 @@ This ensures:
 
 Lifecycle is intentionally boring in the current Rust implementation: your app decides what is stale, and Storefront provides the storage-side utility methods to inspect, transition, delete, and restore objects.
 
-- ✅ **Multi-Provider:** R2, GCS, S3, local filesystem (pluggable)
+- ✅ **Multi-Provider:** AWS S3, R2, GCS, DigitalOcean Spaces, Wasabi, MinIO, Backblaze B2 (S3-compatible), local filesystem
 - ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
 - ✅ **High-Performance Streaming:** Zero-copy async `AsyncRead` pipeline for Rust (Resplix pipeline optimization)
@@ -318,6 +318,12 @@ Provider-specific notes, backend capability tradeoffs, and source links live in 
 - `GCS + S3/HMAC` for interoperability and simpler S3-style wiring
 
 As of April 5, 2026, the Rust capability matrix is intentionally honest about the current Storefront backends, not just what the cloud vendor could theoretically do. For example, Cloudflare R2 now documents `STANDARD` and `STANDARD_IA`, but Storefront still treats R2 tier transitions as managed copy/delete work until native R2 tiering is wired through the provider surface.
+
+The same rule now applies to the broader S3-compatible family:
+
+- `DigitalOcean Spaces`, `Wasabi`, `MinIO`, and `Backblaze B2` ride the shared S3-compatible code path
+- their presets differ mostly by endpoint defaults and capability profiles
+- `MinIO` is intentionally conservative in the current preset because lifecycle tiering and restore behavior depend on how the deployment is configured
 
 ```rust
 use storefront::{

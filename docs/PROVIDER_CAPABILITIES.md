@@ -54,6 +54,10 @@ In the current Rust lifecycle utility:
 | AWS S3 | `S3Compatible` | yes | yes | yes | yes | yes | yes | yes | yes | Best fit for native class transitions and Glacier-style restore flows. |
 | Cloudflare R2 | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Storefront currently treats lifecycle transitions as managed copy/delete work. |
 | GCS via S3/HMAC | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Good interoperability path, but not the full native GCS feature set. |
+| DigitalOcean Spaces | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | New preset backed by the shared S3-compatible transport. |
+| Wasabi | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative; native lifecycle semantics are not exposed yet. |
+| MinIO | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative because lifecycle/restore support depends on deployment wiring. |
+| Backblaze B2 (S3 API) | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Requires the account's S3 endpoint; lifecycle remains managed in Storefront. |
 | GCS native SDK | `GcsNative` | yes | yes | yes | yes | yes | no | no | yes | Native storage classes and metadata surface. No presign helper exposed in `storefront-rs` yet. |
 | Local | `Local` | no | no | no | no | no | no | no | no | Development stub only right now. |
 
@@ -150,6 +154,48 @@ What changes per backend is usually:
 - supported storage classes
 - restore semantics
 - tagging/object-lock/lifecycle depth
+
+## Current S3-Compatible Presets
+
+`storefront-rs` now exposes dedicated presets for these S3-compatible providers:
+
+- `Provider::DigitalOceanSpaces`
+- `Provider::Wasabi`
+- `Provider::Minio`
+- `Provider::BackblazeB2`
+
+The current defaults are intentionally boring:
+
+- `DigitalOcean Spaces` defaults to `https://{region}.digitaloceanspaces.com`
+- `Wasabi` defaults to `https://s3.{region}.wasabisys.com`
+- `MinIO` requires an explicit `endpoint`
+- `Backblaze B2` requires an explicit S3 endpoint via `config.endpoint` or `credentials.s3_endpoint`
+
+Those presets are optimized for reuse of the shared `S3Provider` transport, while `capabilities()` stays honest about the narrower lifecycle surface currently implemented in Storefront.
+
+### DigitalOcean Spaces
+
+- The official product docs position Spaces as an S3-compatible object store with optional CDN support.
+- The current Storefront preset assumes standard S3-style object operations, presigning, and multipart uploads.
+- It does not claim native archive/rehydration semantics because the preset is meant to be boring object storage first.
+
+### Wasabi
+
+- Wasabi exposes S3-style APIs and lifecycle controls, but the current Storefront preset does not yet translate those controls into `native_tiering`.
+- That means lifecycle transitions remain managed in Storefront for now, even though Wasabi has richer policy concepts in its own platform.
+- This keeps `capabilities()` honest about the backend behavior currently surfaced by `storefront-rs`.
+
+### MinIO
+
+- MinIO documents broad S3 API compatibility, including object copy, list, and even `RestoreObject`.
+- Storefront still marks the preset conservatively because MinIO lifecycle/tiering behavior depends on deployment configuration and remote-tier wiring.
+- If we later add an explicit MinIO deployment profile, that capability surface can become more specific without changing the caller API.
+
+### Backblaze B2
+
+- Backblaze supports both a native API and an S3-compatible API.
+- Storefront currently uses the S3-compatible route because it fits the shared transport abstraction and preserves multipart/presign ergonomics.
+- B2 users must provide the account's actual S3 endpoint; Storefront does not try to invent that endpoint for them.
 
 ## Planned Provider Notes
 

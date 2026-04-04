@@ -126,7 +126,7 @@ Note: the Rust side has since been split into `rust/storefront-core/` and `rust/
 | `rust/storefront-rs/src/client.rs` | Main native Rust client interface |
 | `rust/storefront-rs/src/lifecycle/mod.rs` | Boring lifecycle utility types + service |
 | `rust/storefront-rs/src/provider/mod.rs` | StorageProvider async trait plus lifecycle inventory surface |
-| `rust/storefront-rs/src/provider/{r2,gcs,s3,local}.rs` | Provider implementations |
+| `rust/storefront-rs/src/provider/{r2,gcs,gcs_native,s3,spaces,wasabi,minio,b2,local}.rs` | Provider implementations and S3-compatible presets |
 
 ### Tests
 
