@@ -9,6 +9,12 @@ pub enum Provider {
     R2,
     GCS,
     S3,
+    #[serde(rename = "digitalocean_spaces", alias = "digital_ocean_spaces", alias = "digitalocean-spaces", alias = "spaces")]
+    DigitalOceanSpaces,
+    Wasabi,
+    Minio,
+    #[serde(rename = "backblaze_b2", alias = "backblaze-b2", alias = "b2")]
+    BackblazeB2,
     Local,
 }
 
@@ -19,6 +25,10 @@ impl AsRef<str> for Provider {
             Provider::R2 => "r2",
             Provider::GCS => "gcs",
             Provider::S3 => "s3",
+            Provider::DigitalOceanSpaces => "digitalocean_spaces",
+            Provider::Wasabi => "wasabi",
+            Provider::Minio => "minio",
+            Provider::BackblazeB2 => "backblaze_b2",
             Provider::Local => "local",
         }
     }
@@ -36,7 +46,7 @@ pub enum GcsBackend {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     /// Provider type
-    pub provider: Provider,//enum with variants R2, GCS, S3, Local
+    pub provider: Provider,//enum with variants across S3-compatible, GCS, and local backends
 
     /// Bucket name
     pub bucket: String,
@@ -45,7 +55,7 @@ pub struct Config {
     // it is a json object with provider-specific fields
     // for R2: { "account_id": "...", "access_key": "...", "secret_key": "..." }
     // for GCS: { "access_key": "...", "secret_key": "..." } or { "credentials_file": "...", "project_id": "..." }
-    // for S3: { "access_key": "...", "secret_key": "..." }
+    // for S3/Spaces/Wasabi/MinIO/B2: { "access_key": "...", "secret_key": "..." }
     // for Local: { "access_key": "...", "secret_key": "..." }
     #[serde(default)]
     pub credentials: serde_json::Value,
