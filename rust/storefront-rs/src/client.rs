@@ -2,12 +2,12 @@
 
 use crate::config::{Config, GcsBackend, Provider};
 use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
 use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::presign::PresignedUrl;
 use crate::provider::{
-    GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, LocalProvider, R2Provider,
-    S3Provider, S3ProviderOptions, StorageProvider,
+    GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, LocalProvider, ProviderCapabilities,
+    R2Provider, S3Provider, S3ProviderOptions, StorageProvider,
 };
 use tokio::io::AsyncRead;
 use std::sync::Arc;
@@ -121,26 +121,7 @@ impl Client {
                 }
             }
             Provider::Local => {
-                Box::new(
-                    S3Provider::new(S3ProviderOptions {
-                        endpoint: "http://localhost:9000".to_string(),
-                        region: config
-                            .region
-                            .clone()
-                            .unwrap_or_else(|| "local".to_string()),
-                        bucket: config.bucket.clone(),
-                        access_key: config.credentials["access_key"]
-                            .as_str()
-                            .unwrap_or("")
-                            .to_string(),
-                        secret_key: config.credentials["secret_key"]
-                            .as_str()
-                            .unwrap_or("")
-                            .to_string(),
-                        force_path_style: true,
-                    })
-                    .await?,
-                )
+                Box::new(LocalProvider::new())
             }
         };
 
