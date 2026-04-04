@@ -14,11 +14,12 @@ pub use client::Client;
 pub use config::Config;
 pub use error::{Error, Result};
 pub use lifecycle::{
-    CopyRequest, LifecycleService, ObjectInfo, ObjectMetadata, ProviderCapabilities,
-    RestoreRequest, RestoreState, RestoreStatus, StorageTier, TierRouting, TransitionRequest,
+    CopyRequest, LifecycleService, ObjectInfo, ObjectMetadata, RestoreRequest, RestoreState,
+    RestoreStatus, StorageTier, TierRouting, TransitionRequest,
 };
 pub use path::{Category, DefaultResolver, PathResolver};
 pub use presign::PresignedUrl;
+pub use provider::{ProviderCapabilities, ProviderClass};
 
 // Re-export core types so downstream consumers can reach them directly.
 pub use storefront_core;
