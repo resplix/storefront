@@ -3250,6 +3250,7 @@ dependencies = [
  "aws-config",
  "aws-credential-types",
  "aws-sdk-s3",
+ "aws-smithy-types",
  "aws-types",
  "bytes",
  "chrono",
