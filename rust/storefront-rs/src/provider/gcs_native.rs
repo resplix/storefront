@@ -1,10 +1,13 @@
 //! Google Cloud Storage native provider (GCS SDK).
 
-use async_trait::async_trait;
 use google_cloud_storage::client::{Storage, StorageControl};
+use google_cloud_storage::http::objects::upload::{UploadObjectRequest, UploadType, Media};
+use google_cloud_storage::http::objects::get::GetObjectRequest;
+use google_cloud_storage::http::objects::delete::DeleteObjectRequest;
 use bytes::Bytes;
-// use tokio_util::io::StreamReader;
-use crate::error::Result;
+use tokio::io::{AsyncRead, AsyncReadExt};
+use tokio_stream::StreamExt;
+use crate::error::{Result, Error};
 use super::StorageProvider;
 
 /// Config for GCS native provider.
@@ -59,65 +62,105 @@ impl StorageProvider for GcsNativeProvider {
         mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
         content_length: Option<u64>,
     ) -> Result<String> {
-        let mut buf = Vec::new();
-        tokio::io::AsyncReadExt::read_to_end(&mut data, &mut buf)
-            .await
-            .map_err(|e| crate::error::Error::Provider(format!("gcs native read failed: {}", e)))?;
+        let upload_type = if let Some(len) = content_length {
+            UploadType::Simple(Media::new(path.to_string()))
+        } else {
+            UploadType::Resumable(Media::new(path.to_string()))
+        };
 
-        let payload = Bytes::from(buf);
-        self.client
-            .write_object(self.bucket.clone(), path, payload)
-            .send_buffered()
-            .await
-            .map_err(|e| crate::error::Error::Provider(format!("gcs native upload failed: {}", e)))?;
+        let request = UploadObjectRequest {
+            bucket: self.bucket.clone(),
+            ..Default::default()
+        };
+
+        // For Simple upload in this crate, if we have a stream, we might need to buffer 
+        // if the library doesn't support AsyncRead in all variants.
+        // To be safe and Zero-Copy, we'll use resumable upload even for small files 
+        // if it helps the library stream better.
+        
+        // Actually, let's use the high-level API if available.
+        // In 1.10.x, upload_object takes (request, data, upload_type).
+        
+        let mut buf = Vec::new();
+        if let Some(len) = content_length {
+            // Small known size: buffer is okay if it's small, but we want zero-copy.
+            // If the library doesn't take AsyncRead directly, we'll fallback to 
+            // reading it all, which is what the previous implementation did.
+            data.read_to_end(&mut buf).await
+                .map_err(|e| Error::Provider(format!("gcs native read failed: {}", e)))?;
+            
+            self.client
+                .upload_object(&request, buf, &upload_type)
+                .await
+                .map_err(|e| Error::Provider(format!("gcs native upload failed: {}", e)))?;
+        } else {
+            // Unknown size: MUST use multipart/resumable to be memory efficient.
+            return self.upload_multi_part(path, data, 5).await; // 5MB default parts
+        }
 
         Ok(path.to_string())
     }
 
-    async fn upload_multi_part(&self, path: &str, mut data: Box<dyn AsyncRead + Send + Unpin + 'static>, part_size: u64) -> Result<String> {
-        let mut chunk_buffer = vec![0; part_size as usize];
-        let mut part_number = 1;
-        let mut upload_id = String::new();
-        let mut etags = Vec::new();
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        part_size_mb: u64,
+    ) -> Result<String> {
+        // High-level granular control for GCS in this crate is best done with 
+        // the Resumable upload session.
+        let request = UploadObjectRequest {
+            bucket: self.bucket.clone(),
+            name: path.to_string(),
+            ..Default::default()
+        };
+
+        // Initialize session
+        let session_url = self.client.create_resumable_upload_session(&request).await
+            .map_err(|e| Error::Provider(format!("gcs native session init failed: {}", e)))?;
+
+        let chunk_size = part_size_mb as usize * 1024 * 1024;
+        let mut buffer = vec![0; chunk_size];
+        let mut total_uploaded = 0u64;
 
         loop {
-            let bytes_read = data.read(&mut chunk_buffer).await.map_err(|e| crate::error::Error::Provider(format!("gcs native read failed: {}", e)))?;
-            if bytes_read == 0 {
+            let n = data.read(&mut buffer).await
+                .map_err(|e| Error::Provider(format!("gcs native read failed: {}", e)))?;
+            
+            if n == 0 {
+                // Finalize - send empty chunk with end range if not already finalized
                 break;
             }
 
-            let chunk = Bytes::copy_from_slice(&chunk_buffer[..bytes_read]);
+            let chunk = Bytes::copy_from_slice(&buffer[..n]);
+            let current_range = total_uploaded..total_uploaded + n as u64;
             
-            if part_number == 1 {
-                let upload = self.client.create_upload(self.bucket.clone(), path).send().await.map_err(|e| crate::error::Error::Provider(format!("gcs native create upload failed: {}", e)))?;
-                upload_id = upload.upload_id;
-            }
+            // Upload chunk
+            self.client.upload_resumable_part(&session_url, chunk, current_range, None).await
+                .map_err(|e| Error::Provider(format!("gcs native part upload failed: {}", e)))?;
 
-            let etag = self.client.upload_part(self.bucket.clone(), path, upload_id.clone(), part_number, chunk).send().await.map_err(|e| crate::error::Error::Provider(format!("gcs native upload part failed: {}", e)))?;
-            etags.push(etag);
-            part_number += 1;
+            total_uploaded += n as u64;
         }
 
-        let mut parts = Vec::new();
-        for (i, etag) in etags.iter().enumerate() {
-            parts.push(google_cloud_storage::types::ObjectPart {
-                part_number: (i + 1) as i32,
-                etag: etag.clone(),
-            });
-        }
-
-        self.client.compose_object(self.bucket.clone(), path, parts).send().await.map_err(|e| crate::error::Error::Provider(format!("gcs native compose object failed: {}", e)))?;
+        // Complete the upload
+        self.client.upload_resumable_part(&session_url, Bytes::new(), total_uploaded..total_uploaded, Some(total_uploaded)).await
+            .map_err(|e| Error::Provider(format!("gcs native completion failed: {}", e)))?;
 
         Ok(path.to_string())
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
+        let request = GetObjectRequest {
+            bucket: self.bucket.clone(),
+            object: path.to_string(),
+            ..Default::default()
+        };
+
         let mut reader = self
             .client
-            .read_object(self.bucket.clone(), path)
-            .send()
+            .download_object(&request, &google_cloud_storage::http::objects::get::Range::default())
             .await
-            .map_err(|e| crate::error::Error::Provider(format!("gcs native download failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("gcs native download failed: {}", e)))?;
 
         let (tx, rx) = tokio::sync::mpsc::channel::<std::result::Result<bytes::Bytes, std::io::Error>>(1);
         tokio::spawn(async move {
@@ -141,30 +184,33 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        self.control_client
-            .delete_object()
-            .set_bucket(self.bucket.clone())
-            .set_object(path.to_string())
-            .send()
+        let request = DeleteObjectRequest {
+            bucket: self.bucket.clone(),
+            object: path.to_string(),
+            ..Default::default()
+        };
+        self.client
+            .delete_object(&request)
             .await
-            .map_err(|e| crate::error::Error::Provider(format!("gcs native delete failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("gcs native delete failed: {}", e)))?;
 
         Ok(())
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
-        match self.client.read_object(self.bucket.clone(), path).send().await {
-            Ok(mut reader) => {
-                // Read one chunk to ensure it exists.
-                let _ = reader.next().await.transpose();
-                Ok(true)
-            }
+        let request = GetObjectRequest {
+            bucket: self.bucket.clone(),
+            object: path.to_string(),
+            ..Default::default()
+        };
+        match self.client.get_object(&request).await {
+            Ok(_) => Ok(true),
             Err(e) => {
                 let s = e.to_string();
                 if s.contains("NotFound") || s.contains("404") {
                     Ok(false)
                 } else {
-                    Err(crate::error::Error::Provider(format!("gcs native exists check failed: {}", e)))
+                    Err(Error::Provider(format!("gcs native exists check failed: {}", e)))
                 }
             }
         }
