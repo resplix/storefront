@@ -2,11 +2,12 @@
 
 use crate::config::{Config, GcsBackend, Provider};
 use crate::error::Result;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
 use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::presign::PresignedUrl;
 use crate::provider::{
-    GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, R2Provider, S3Provider,
-    S3ProviderOptions, StorageProvider,
+    GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, LocalProvider, R2Provider,
+    S3Provider, S3ProviderOptions, StorageProvider,
 };
 use tokio::io::AsyncRead;
 use std::sync::Arc;
@@ -232,6 +233,26 @@ impl Client {
     /// Check if an object exists.
     pub async fn exists(&self, path: &str) -> Result<bool> {
         self.provider.exists(path).await
+    }
+
+    /// List objects to support lifecycle and inventory workflows.
+    pub async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        self.provider.list(prefix).await
+    }
+
+    /// Inspect a single object to retrieve lifecycle-relevant metadata.
+    pub async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        self.provider.stat(path).await
+    }
+
+    /// Copy an object, optionally across buckets or into another storage tier.
+    pub async fn copy(&self, request: CopyRequest) -> Result<()> {
+        self.provider.copy(request).await
+    }
+
+    /// Report the lifecycle-related capabilities of the active provider.
+    pub async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        self.provider.capabilities().await
     }
 
     /// Generate a presigned URL for temporary access.
