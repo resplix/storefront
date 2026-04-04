@@ -8,7 +8,7 @@ use crate::provider::{
     GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, R2Provider, S3Provider,
     S3ProviderOptions, StorageProvider,
 };
-use std::io::Read;
+use tokio::io::AsyncRead;
 use std::sync::Arc;
 
 /// Lifecycle policy for storage management
@@ -149,10 +149,13 @@ impl Client {
             .map_err(|e| crate::error::Error::PathGeneration(e))
     }
 
-    /// Upload data to storage from a Read source.
-    pub async fn upload(&self, path: &str, data: Box<dyn Read + Send>) -> Result<String> {
-        tracing::info!("Uploading to path: {}", path);
-        let result = self.provider.upload(path, data).await;
+    /// Upload data to storage from an AsyncRead source (zero-copy streaming).
+    pub async fn upload<R>(&self, path: &str, data: R, content_length: Option<u64>) -> Result<String>
+    where
+        R: AsyncRead + Send + Unpin + 'static,
+    {
+        tracing::info!("Uploading to path (zero-copy): {}", path);
+        let result = self.provider.upload(path, Box::new(data), content_length).await;
         if let Err(ref e) = result {
             tracing::error!("Upload failed for path {}: {:?}", path, e);
         } else {
@@ -167,12 +170,26 @@ impl Client {
     /// instead of `Box<dyn Read + Send>`, making it suitable for FFI/binding
     /// layers (Python, Node, etc.) where trait objects are impractical.
     pub async fn upload_bytes(&self, path: &str, data: Vec<u8>) -> Result<String> {
-        self.upload(path, Box::new(std::io::Cursor::new(data))).await
+        let len = data.len() as u64;
+        self.upload(path, std::io::Cursor::new(data), Some(len)).await
     }
 
-    /// Download data from storage.
-    pub async fn download(&self, path: &str) -> Result<Vec<u8>> {
+    /// Download data from storage (zero-copy streaming).
+    pub async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         self.provider.download(path).await
+    }
+
+    /// Download bytes natively from storage (binding-friendly).
+    ///
+    /// This is a convenience wrapper around `download` that buffers the stream
+    /// natively into memory, used specifically for FFI (Python, Node).
+    pub async fn download_bytes(&self, path: &str) -> Result<Vec<u8>> {
+        let mut stream = self.download(path).await?;
+        let mut buffer = Vec::new();
+        tokio::io::AsyncReadExt::read_to_end(&mut stream, &mut buffer)
+            .await
+            .map_err(|e| crate::error::Error::Provider(format!("native buffer read failed: {}", e)))?;
+        Ok(buffer)
     }
 
     /// Delete data from storage.
