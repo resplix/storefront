@@ -2,16 +2,13 @@
 
 use async_trait::async_trait;
 use aws_config::meta::region::RegionProviderChain;
-use aws_config::retry::RetryConfig;
-use aws_credential_types::Credentials;
 use aws_sdk_s3::client::Client as S3Client;
 use aws_sdk_s3::config::Builder as S3ConfigBuilder;
+use aws_sdk_s3::config::Region;
 use aws_sdk_s3::presigning::PresigningConfig;
-use aws_sdk_s3::primitives::ByteStream;
-use aws_types::region::Region;
+use tokio_util::io::ReaderStream;
+
 use std::time::Duration;
-use tokio_util::io::{ReaderStream, StreamReader};
-use log::debug;
 
 use crate::error::Result;
 use super::StorageProvider;
@@ -37,20 +34,19 @@ impl S3Provider {
         let region_provider = if opts.region.is_empty() {
             RegionProviderChain::default_provider()
         } else {
-            RegionProviderChain::first_try(Some(Region::new(opts.region.clone())))
+            RegionProviderChain::first_try(Region::new(opts.region.clone()))
                 .or_default_provider()
         };
 
-        let shared_config = aws_config::from_env()
+        let shared_config = aws_config::defaults(aws_config::BehaviorVersion::latest())
             .region(region_provider)
-            .credentials_provider(Credentials::new(
+            .credentials_provider(aws_credential_types::Credentials::new(
                 opts.access_key,
                 opts.secret_key,
                 None,
                 None,
                 "static",
             ))
-            .retry_config(RetryConfig::standard())
             .endpoint_url(opts.endpoint)
             .load()
             .await;
@@ -78,11 +74,8 @@ impl StorageProvider for S3Provider {
     ) -> Result<String> {
         let stream = ReaderStream::new(data);
         
-        // Use hyper::Body mapped to SdkBody, or just rely on ByteStream from stream
-        // aws_sdk_s3 primitives provide this usually via hyper compat
-        // We'll see what aws_sdk_s3 expects. Let's try aws_smithy_types::body::SdkBody::from_body_0_4
-        // Since AWS SDK version often exposes this:
-        let body = aws_sdk_s3::primitives::ByteStream::new(aws_smithy_types::body::SdkBody::from_body_0_4(stream));
+        let hyper_body = hyper::Body::wrap_stream(stream);
+        let body = aws_sdk_s3::primitives::ByteStream::from_body_0_4(hyper_body);
 
         let mut req = self.client
             .put_object()
@@ -110,11 +103,7 @@ impl StorageProvider for S3Provider {
             .await
             .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
 
-        use futures::StreamExt;
-        let stream = output.body.map(|res| res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e)));
-        let reader = StreamReader::new(stream);
-        
-        Ok(Box::new(reader))
+        Ok(Box::new(output.body.into_async_read()))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {

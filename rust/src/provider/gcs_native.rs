@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use google_cloud_storage::client::{Storage, StorageControl};
 use bytes::Bytes;
-use tokio_util::io::StreamReader;
+// use tokio_util::io::StreamReader;
 use crate::error::Result;
 use super::StorageProvider;
 
@@ -69,16 +69,32 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        let reader = self
+        let mut reader = self
             .client
             .read_object(self.bucket.clone(), path)
             .send()
             .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native download failed: {}", e)))?;
 
-        use futures::StreamExt;
-        let stream = reader.map(|res| res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e)));
-        Ok(Box::new(StreamReader::new(stream)))
+        let (tx, rx) = tokio::sync::mpsc::channel::<std::result::Result<bytes::Bytes, std::io::Error>>(1);
+        tokio::spawn(async move {
+            while let Some(chunk_res) = reader.next().await {
+                match chunk_res {
+                    Ok(chunk) => {
+                        if tx.send(Ok(chunk)).await.is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(std::io::Error::new(std::io::ErrorKind::Other, e))).await;
+                        break;
+                    }
+                }
+            }
+        });
+
+        let stream = tokio_stream::wrappers::ReceiverStream::new(rx);
+        Ok(Box::new(tokio_util::io::StreamReader::new(stream)))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {

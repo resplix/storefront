@@ -8,7 +8,6 @@ pub mod error;
 pub mod path;
 pub mod presign;
 pub mod provider;
-pub mod tmp_test;
 
 pub use client::Client;
 pub use config::Config;
