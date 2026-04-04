@@ -6,8 +6,9 @@ use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::presign::PresignedUrl;
 use crate::provider::{
-    GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, LocalProvider, ProviderCapabilities,
-    R2Provider, S3Provider, S3ProviderOptions, StorageProvider,
+    B2Provider, GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, LocalProvider,
+    MinioProvider, ProviderCapabilities, R2Provider, S3Provider, S3ProviderOptions,
+    SpacesProvider, StorageProvider, WasabiProvider,
 };
 use tokio::io::AsyncRead;
 use std::sync::Arc;
@@ -31,6 +32,10 @@ pub struct Client {
 }
 
 impl Client {
+    fn credential(config: &Config, key: &str) -> String {
+        config.credentials[key].as_str().unwrap_or("").to_string()
+    }
+
     /// Create a new Storefront client.
     pub async fn new(config: Config) -> Result<Self> {
         //checks the provider key field i the json and matches it with the enum Provider
@@ -57,6 +62,9 @@ impl Client {
 
     /// Build a storage provider from the given config.
     async fn build_provider(config: &Config) -> Result<Box<dyn StorageProvider>> {
+        let access_key = Self::credential(config, "access_key");
+        let secret_key = Self::credential(config, "secret_key");
+
         let provider: Box<dyn StorageProvider> = match config.provider {
             //config.provider is a string which we match with the enum Provider
             //if it matches, we build the provider
@@ -74,14 +82,8 @@ impl Client {
                             .clone()
                             .unwrap_or_else(|| "us-east-1".to_string()),
                         bucket: config.bucket.clone(),
-                        access_key: config.credentials["access_key"]
-                            .as_str()
-                            .unwrap_or("")
-                            .to_string(),
-                        secret_key: config.credentials["secret_key"]
-                            .as_str()
-                            .unwrap_or("")
-                            .to_string(),
+                        access_key,
+                        secret_key,
                         force_path_style: true,
                     })
                     .await?,
@@ -90,12 +92,10 @@ impl Client {
             Provider::R2 => {
                 //todo: add error handling for missing fields and alerts on mismatches
                 let account_id = config.credentials["account_id"].as_str().unwrap_or("");
-                let access_key = config.credentials["access_key"].as_str().unwrap_or("");
-                let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
                 let is_eu = config.credentials["is_eu"].as_bool().unwrap_or(false);
                 let is_fedramp = config.credentials["is_fedramp"].as_bool().unwrap_or(false);
                 Box::new(
-                    R2Provider::new(account_id, &config.bucket, access_key, secret_key, is_eu, is_fedramp).await?,
+                    R2Provider::new(account_id, &config.bucket, &access_key, &secret_key, is_eu, is_fedramp).await?,
                 )
             }
             Provider::GCS => {
@@ -115,10 +115,61 @@ impl Client {
                         .await?,
                     )
                 } else {
-                    let access_key = config.credentials["access_key"].as_str().unwrap_or("");
-                    let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
-                    Box::new(GCSProvider::new(&config.bucket, access_key, secret_key).await?)
+                    Box::new(GCSProvider::new(&config.bucket, &access_key, &secret_key).await?)
                 }
+            }
+            Provider::DigitalOceanSpaces => {
+                Box::new(
+                    SpacesProvider::new(
+                        &config.bucket,
+                        &access_key,
+                        &secret_key,
+                        config.region.as_deref().unwrap_or("nyc3"),
+                        config.endpoint.clone(),
+                    )
+                    .await?,
+                )
+            }
+            Provider::Wasabi => {
+                Box::new(
+                    WasabiProvider::new(
+                        &config.bucket,
+                        &access_key,
+                        &secret_key,
+                        config.region.as_deref().unwrap_or("us-east-1"),
+                        config.endpoint.clone(),
+                    )
+                    .await?,
+                )
+            }
+            Provider::Minio => {
+                Box::new(
+                    MinioProvider::new(
+                        &config.bucket,
+                        &access_key,
+                        &secret_key,
+                        config.endpoint.clone(),
+                        config.region.clone(),
+                    )
+                    .await?,
+                )
+            }
+            Provider::BackblazeB2 => {
+                let endpoint = config
+                    .endpoint
+                    .clone()
+                    .or_else(|| config.credentials["s3_endpoint"].as_str().map(|value| value.to_string()));
+
+                Box::new(
+                    B2Provider::new(
+                        &config.bucket,
+                        &access_key,
+                        &secret_key,
+                        endpoint,
+                        config.region.clone(),
+                    )
+                    .await?,
+                )
             }
             Provider::Local => {
                 Box::new(LocalProvider::new())
