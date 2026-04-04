@@ -77,6 +77,8 @@ This ensures:
 
 ## Features
 
+Lifecycle is intentionally boring in the current Rust implementation: your app decides what is stale, and Storefront provides the storage-side utility methods to inspect, transition, delete, and restore objects.
+
 - ✅ **Multi-Provider:** R2, GCS, S3, local filesystem (pluggable)
 - ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
@@ -294,6 +296,58 @@ policies := storefront.LifecyclePolicies{
 client.ApplyPolicies(context.Background(), policies)
 ```
 
+The placeholder policy API above is being replaced in `storefront-rs` with a simpler lifecycle utility model:
+
+- your app or cronjob decides what is stale by querying its own database
+- Storefront inspects, copies, deletes, and restores the storage objects
+- tier transitions happen either by cross-bucket copy or provider-native storage class copy
+
+Current Rust lifecycle utility surface:
+
+- `Client::list(prefix)` to find candidate objects
+- `Client::stat(path)` to inspect size, ETag, storage class, and last modified time
+- `Client::copy(request)` to move or tier objects
+- `Client::capabilities()` to understand what a provider can do
+- `LifecycleService` for `inspect`, `delete`, `transition`, and `restore`
+
+```rust
+use storefront::{
+    Client, Config, LifecycleService, RestoreRequest, StorageTier, TierRouting,
+    TransitionRequest,
+};
+use storefront::config::Provider;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = Client::new(Config::new(Provider::S3, "media-hot")).await?;
+
+    let lifecycle = LifecycleService::new(
+        &client,
+        TierRouting {
+            archive_bucket: Some("media-archive".to_string()),
+            ..Default::default()
+        },
+    );
+
+    lifecycle
+        .transition_object(TransitionRequest {
+            path: "user-123/uploads/2025-01/video.mp4".to_string(),
+            to_tier: StorageTier::Archive,
+        })
+        .await?;
+
+    let restore = lifecycle
+        .restore_object(RestoreRequest {
+            path: "user-123/uploads/2025-01/video.mp4".to_string(),
+            from_tier: StorageTier::Archive,
+        })
+        .await?;
+
+    println!("restore status: {:?}", restore.state);
+    Ok(())
+}
+```
+
 ### Custom Path Resolver
 
 ```rust
@@ -379,7 +433,7 @@ When you use Storefront:
 
 - [x] **v0.2:** Multi-part upload support (> 5GB files)
 - [x] **v0.3:** Streaming pipes (Receiver<Bytes>/Sender<Bytes>)
-- [ ] **v0.4:** Bandwidth metering and quota enforcement
+- [ ] **v0.4:** Lifecycle utility maturation (inventory + transition/restore ergonomics)
 - [ ] **v0.5:** Event webhooks on upload completion
 - [ ] **v0.6:** Built-in malware scanning integration
 - [ ] **v1.0:** Stable API, full documentation, production hardening

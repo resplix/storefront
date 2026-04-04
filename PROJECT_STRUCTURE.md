@@ -77,6 +77,8 @@ storefront/
 └── target/                      # Rust build output (git ignored)
 ```
 
+Note: the Rust side has since been split into `rust/storefront-core/` and `rust/storefront-rs/`. The tree above shows the original layout, but the current active Rust crate for providers and lifecycle work is `rust/storefront-rs/`.
+
 ## File Purposes
 
 ### Core Files
@@ -115,19 +117,16 @@ storefront/
 | `provider/provider.go` | Provider interface definition |
 | `provider/{r2,gcs,s3,local}.go` | Implementation stubs for each provider |
 
-### Rust Package (`rust/src/`)
+### Rust Packages (`rust/`)
 
 | File | Purpose |
 |------|---------|
-| `lib.rs` | Module declarations, public exports |
-| `client.rs` | Main client interface, CRUD operations |
-| `config.rs` | Config struct, Provider enum, builder |
-| `error.rs` | Custom error types (thiserror) |
-| `presign.rs` | PresignedURL struct, expiration helpers |
-| `path/mod.rs` | Path generation, canonical schema |
-| `path/resolver.rs` | PathResolver trait, Category enum |
-| `provider/mod.rs` | StorageProvider async trait |
-| `provider/{r2,gcs,s3,local}.rs` | Implementation stubs |
+| `rust/storefront-core/src/lib.rs` | Shared schema/path exports for every binding |
+| `rust/storefront-core/src/path.rs` | Canonical path generation, parsing, validation |
+| `rust/storefront-rs/src/client.rs` | Main native Rust client interface |
+| `rust/storefront-rs/src/lifecycle/mod.rs` | Boring lifecycle utility types + service |
+| `rust/storefront-rs/src/provider/mod.rs` | StorageProvider async trait plus lifecycle inventory surface |
+| `rust/storefront-rs/src/provider/{r2,gcs,s3,local}.rs` | Provider implementations |
 
 ### Tests
 
@@ -151,11 +150,15 @@ storefront/
 // Client (main interface)
 impl Client {
     fn new(config: Config) -> Self
-    fn path_for(&self, user_id, category, filename) -> String
-    async fn upload(&self, path, data) -> Result<String>
-    async fn download(&self, path) -> Result<Vec<u8>>
+    fn path_for(&self, user_id, category, filename) -> Result<String>
+    async fn upload(&self, path, data, content_length) -> Result<String>
+    async fn download(&self, path) -> Result<AsyncRead>
     async fn delete(&self, path) -> Result<()>
     async fn exists(&self, path) -> Result<bool>
+    async fn list(&self, prefix) -> Result<Vec<ObjectInfo>>
+    async fn stat(&self, path) -> Result<ObjectMetadata>
+    async fn copy(&self, request) -> Result<()>
+    async fn capabilities(&self) -> Result<ProviderCapabilities>
     async fn presign_url(&self, path, method, expires) -> Result<PresignedUrl>
 }
 
@@ -163,15 +166,23 @@ impl Client {
 #[async_trait]
 pub trait StorageProvider {
     async fn upload(...) -> Result<String>
-    async fn download(...) -> Result<Vec<u8>>
+    async fn upload_multi_part(...) -> Result<String>
+    async fn download(...) -> Result<AsyncRead>
     async fn delete(...) -> Result<()>
     async fn exists(...) -> Result<bool>
+    async fn list(...) -> Result<Vec<ObjectInfo>>
+    async fn stat(...) -> Result<ObjectMetadata>
+    async fn copy(...) -> Result<()>
+    async fn capabilities(...) -> Result<ProviderCapabilities>
     async fn presign_url(...) -> Result<String>
 }
 
-// Path resolver
-pub trait PathResolver: Send + Sync {
-    fn resolve(&self, user_id, category, filename) -> String
+// Lifecycle utility
+pub struct LifecycleService<'a> { ... }
+impl LifecycleService<'a> {
+    async fn inspect_object(&self, path) -> Result<ObjectMetadata>
+    async fn transition_object(&self, request) -> Result<()>
+    async fn restore_object(&self, request) -> Result<RestoreStatus>
 }
 ```
 
@@ -233,7 +244,7 @@ cd rust && cargo build && cargo test
 ## Next Steps
 
 1. **Implement Providers:** Add SDK calls for R2, GCS, S3 in each language
-2. **Write Integration Tests:** Test actual uploads/downloads
-3. **Add Streaming:** Support large file uploads with streaming
+2. **Lifecycle Utility:** Mature list/stat/copy/capabilities across providers
+3. **Write Integration Tests:** Test actual uploads/downloads and lifecycle transitions
 4. **Setup CI:** GitHub Actions for Go/Rust testing
 5. **Documentation:** Generate API docs and deployment guide
