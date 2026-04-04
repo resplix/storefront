@@ -42,6 +42,11 @@ The important rule is:
 - `restore_supported` means Storefront can trigger a native restore/rehydration flow
 - `copy_supported` means Storefront can do managed lifecycle work with copy-based fallbacks
 
+In the current Rust lifecycle utility:
+
+- `LifecycleService::restore_object()` uses native restore first when `restore_supported = true`
+- otherwise it falls back to copy-back restore using configured tier buckets
+
 ## Current Rust Backends
 
 | Backend | Class | List | Stat | Copy | Delete | Native Tiering | Restore | Presign | Multipart | Notes |

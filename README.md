@@ -301,6 +301,7 @@ The placeholder policy API above is being replaced in `storefront-rs` with a sim
 - your app or cronjob decides what is stale by querying its own database
 - Storefront inspects, copies, deletes, and restores the storage objects
 - tier transitions happen either by cross-bucket copy or provider-native storage class copy
+- restores happen either through a provider-native restore flow or by copying the object back from a colder bucket
 
 Current Rust lifecycle utility surface:
 
@@ -308,6 +309,7 @@ Current Rust lifecycle utility surface:
 - `Client::stat(path)` to inspect size, ETag, storage class, and last modified time
 - `Client::copy(request)` to move or tier objects
 - `Client::capabilities()` to understand what a provider can do
+- `Client::restore(path)` to trigger a provider-native restore when available
 - `LifecycleService` for `inspect`, `delete`, `transition`, and `restore`
 
 Provider-specific notes, backend capability tradeoffs, and source links live in [docs/PROVIDER_CAPABILITIES.md](docs/PROVIDER_CAPABILITIES.md). That document also captures the important distinction between:
