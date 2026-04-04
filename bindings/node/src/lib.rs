@@ -246,7 +246,7 @@ impl StorefrontClient {
     pub async fn download(&self, path: String) -> Result<Buffer> {
         let data = self
             .inner
-            .download(&path)
+            .download_bytes(&path)
             .await
             .map_err(|e| Error::from_reason(e.to_string()))?;
         Ok(data.into())

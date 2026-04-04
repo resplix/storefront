@@ -216,7 +216,7 @@ impl PyClient {
     ///     The file contents as bytes.
     fn download(&self, path: &str) -> PyResult<Vec<u8>> {
         self.runtime
-            .block_on(self.inner.download(path))
+            .block_on(self.inner.download_bytes(path))
             .map_err(|e| to_py_runtime_error(e.to_string()))
     }
 
