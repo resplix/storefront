@@ -91,8 +91,10 @@ impl Client {
                 let account_id = config.credentials["account_id"].as_str().unwrap_or("");
                 let access_key = config.credentials["access_key"].as_str().unwrap_or("");
                 let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
+                let is_eu = config.credentials["is_eu"].as_bool().unwrap_or(false);
+                let is_fedramp = config.credentials["is_fedramp"].as_bool().unwrap_or(false);
                 Box::new(
-                    R2Provider::new(account_id, &config.bucket, access_key, secret_key).await?,
+                    R2Provider::new(account_id, &config.bucket, access_key, secret_key, is_eu, is_fedramp).await?,
                 )
             }
             Provider::GCS => {

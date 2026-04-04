@@ -10,9 +10,28 @@ pub struct R2Provider {
 }
 
 impl R2Provider {
-    pub async fn new(account_id: &str, bucket: &str, access_key: &str, secret_key: &str) -> Result<Self> {
+    pub async fn new(account_id: &str, bucket: &str, access_key: &str, secret_key: &str, is_eu: bool, is_fedramp: bool) -> Result<Self> {
         //can be a .eu domain so we are better of passing endpoint as a parameter
-        let endpoint = format!("https://{}.r2.cloudflarestorage.com", account_id);
+        //There are two primary endpoint formats for Cloudflare R2:
+        //Default (Global/US) Endpoint: https://<ACCOUNT_ID>.r2.cloudflarestorage.com 
+        //EU Jurisdiction Endpoint: https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com 
+
+        //Using the wrong endpoint is a common source of errors. For example, if you create a bucket with the EU jurisdiction but continue using the default endpoint, the S3 client will fail to locate it because the bucket simply doesn't exist at that address .
+
+        // Complete List of Jurisdiction-Specific Endpoints
+        // Cloudflare supports several regional endpoints. Besides the default and EU, there is also an endpoint for FedRAMP compliance .
+
+        // Jurisdiction / Region	Endpoint URL Format
+        // Default (Global/US)	https://<ACCOUNT_ID>.r2.cloudflarestorage.com 
+        // European Union (EU)	https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com 
+        // FedRAMP	https://<ACCOUNT_ID>.fedramp.r2.cloudflarestorage.com 
+        let endpoint = if is_eu {
+            format!("https://{}.r2.eu.cloudflarestorage.com", account_id)
+        } else if is_fedramp {
+            format!("https://{}.r2.fedramp.cloudflarestorage.com", account_id)
+        } else {
+            format!("https://{}.r2.cloudflarestorage.com", account_id)
+        };
         let inner = S3Provider::new(S3ProviderOptions {
             endpoint,
             region: "auto".to_string(),
