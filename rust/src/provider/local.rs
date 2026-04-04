@@ -12,14 +12,20 @@ pub struct LocalProvider {
 
 #[async_trait]
 impl StorageProvider for LocalProvider {
-    async fn upload(&self, _path: &str, _data: Box<dyn Read + Send>) -> Result<String> {
+    async fn upload(
+        &self, 
+        _path: &str, 
+        _data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        _content_length: Option<u64>,
+    ) -> Result<String> {
         // TODO: Implement local file write
         Ok(format!("local://{}", _path))
     }
 
-    async fn download(&self, _path: &str) -> Result<Vec<u8>> {
+    async fn download(&self, _path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         // TODO: Implement local file read
-        Ok(Vec::new())
+        // Returning empty reader as a dummy
+        Ok(Box::new(tokio::io::empty()))
     }
 
     async fn delete(&self, _path: &str) -> Result<()> {
