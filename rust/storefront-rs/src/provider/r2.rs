@@ -1,7 +1,9 @@
 //! Cloudflare R2 provider implementation.
 
+use async_trait::async_trait;
 use tokio::io::AsyncRead;
 use crate::error::Result;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
 use super::{S3Provider, S3ProviderOptions, StorageProvider};
 
 /// R2 wrapper around the generic S3Provider
@@ -75,6 +77,24 @@ impl StorageProvider for R2Provider {
 
     async fn exists(&self, path: &str) -> Result<bool> {
         self.inner.exists(path).await
+    }
+
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        self.inner.list(prefix).await
+    }
+
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        self.inner.stat(path).await
+    }
+
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        self.inner.copy(request).await
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        let mut capabilities = self.inner.capabilities().await?;
+        capabilities.native_tiering = false;
+        Ok(capabilities)
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {

@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 // use std::io::Read;
 use crate::error::Result;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
 use super::StorageProvider;
 
 /// Local filesystem storage provider.
@@ -48,6 +49,33 @@ impl StorageProvider for LocalProvider {
 
     async fn exists(&self, _path: &str) -> Result<bool> {
         Ok(false)
+    }
+
+    async fn list(&self, _prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        Ok(Vec::new())
+    }
+
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        Err(crate::error::Error::NotFound(format!(
+            "local provider metadata is not implemented for {}",
+            path
+        )))
+    }
+
+    async fn copy(&self, _request: CopyRequest) -> Result<()> {
+        Err(crate::error::Error::Provider(
+            "local provider copy is not implemented".to_string(),
+        ))
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        Ok(ProviderCapabilities {
+            can_list: false,
+            can_stat: false,
+            can_copy: false,
+            can_cross_bucket_copy: false,
+            native_tiering: false,
+        })
     }
 
     async fn presign_url(

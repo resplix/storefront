@@ -10,9 +10,11 @@ pub use s3::{S3Provider, S3ProviderOptions};
 pub use r2::R2Provider;
 pub use gcs::GCSProvider;
 pub use gcs_native::{GcsNativeProvider, GcsNativeProviderOptions};
+pub use local::LocalProvider;
 
 use async_trait::async_trait;
 use crate::error::Result;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
 
 /// Trait for storage provider implementations.
 #[async_trait]
@@ -56,6 +58,18 @@ pub trait StorageProvider: Send + Sync {
 
     /// Check if object exists.
     async fn exists(&self, path: &str) -> Result<bool>;
+
+    /// List objects for lifecycle and inventory operations.
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>>;
+
+    /// Fetch object metadata for lifecycle decisions.
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata>;
+
+    /// Copy an object, optionally across buckets or into another storage tier.
+    async fn copy(&self, request: CopyRequest) -> Result<()>;
+
+    /// Report the provider's lifecycle-related capabilities.
+    async fn capabilities(&self) -> Result<ProviderCapabilities>;
 
     /// Generate a presigned URL for temporary access.
     async fn presign_url(

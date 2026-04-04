@@ -6,11 +6,14 @@ use aws_sdk_s3::client::Client as S3Client;
 use aws_sdk_s3::config::Builder as S3ConfigBuilder;
 use aws_sdk_s3::config::Region;
 use aws_sdk_s3::presigning::PresigningConfig;
+use aws_sdk_s3::types::StorageClass;
+use chrono::{DateTime, Utc};
 use tokio_util::io::ReaderStream;
 
 use std::time::Duration;
 
 use crate::error::{Result, Error};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities, StorageTier};
 use super::StorageProvider;
 use anyhow::Context;
 use aws_sdk_s3::types::{CompletedPart, CompletedMultipartUpload};
@@ -66,6 +69,20 @@ impl S3Provider {
             client,
             bucket: opts.bucket,
         })
+    }
+}
+
+fn smithy_to_chrono(value: &aws_smithy_types::DateTime) -> Option<DateTime<Utc>> {
+    let millis = value.to_millis().ok()?;
+    DateTime::<Utc>::from_timestamp_millis(millis)
+}
+
+fn tier_to_storage_class(tier: &StorageTier) -> StorageClass {
+    match tier {
+        StorageTier::Hot => StorageClass::Standard,
+        StorageTier::Warm => StorageClass::StandardIa,
+        StorageTier::Cold => StorageClass::GlacierIr,
+        StorageTier::Archive => StorageClass::DeepArchive,
     }
 }
 
@@ -218,6 +235,93 @@ impl StorageProvider for S3Provider {
                 }
             }
         }
+    }
+
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        let mut request = self.client.list_objects_v2().bucket(&self.bucket);
+        if let Some(prefix) = prefix {
+            request = request.prefix(prefix);
+        }
+
+        let mut paginator = request.into_paginator().send();
+        let mut objects = Vec::new();
+
+        while let Some(page) = paginator.next().await {
+            let page = page
+                .map_err(|err| Error::Provider(format!("list failed: {}", err)))?;
+
+            for object in page.contents() {
+                if let Some(key) = object.key() {
+                    objects.push(ObjectInfo {
+                        path: key.to_string(),
+                        size_bytes: object.size().unwrap_or_default().max(0) as u64,
+                        last_modified: object.last_modified().and_then(smithy_to_chrono),
+                        etag: object.e_tag().map(|value| value.to_string()),
+                        storage_class: object.storage_class().map(|value| value.as_str().to_string()),
+                    });
+                }
+            }
+        }
+
+        Ok(objects)
+    }
+
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        let response = self.client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("stat failed: {}", err)))?;
+
+        let metadata = response.metadata().cloned().unwrap_or_default();
+
+        Ok(ObjectMetadata {
+            path: path.to_string(),
+            size_bytes: response.content_length().unwrap_or_default().max(0) as u64,
+            last_modified: response.last_modified().and_then(smithy_to_chrono),
+            etag: response.e_tag().map(|value| value.to_string()),
+            storage_class: response.storage_class().map(|value| value.as_str().to_string()),
+            metadata,
+        })
+    }
+
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        let source_bucket = request
+            .source_bucket
+            .unwrap_or_else(|| self.bucket.clone());
+        let destination_bucket = request
+            .destination_bucket
+            .unwrap_or_else(|| self.bucket.clone());
+        let copy_source = format!("{}/{}", source_bucket, request.from_path);
+
+        let mut operation = self.client
+            .copy_object()
+            .copy_source(copy_source)
+            .bucket(destination_bucket)
+            .key(request.to_path);
+
+        if let Some(tier) = request.storage_tier.as_ref() {
+            operation = operation.storage_class(tier_to_storage_class(tier));
+        }
+
+        operation
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("copy failed: {}", err)))?;
+
+        Ok(())
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        Ok(ProviderCapabilities {
+            can_list: true,
+            can_stat: true,
+            can_copy: true,
+            can_cross_bucket_copy: true,
+            native_tiering: true,
+        })
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {

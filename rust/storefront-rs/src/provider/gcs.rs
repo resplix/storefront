@@ -1,7 +1,9 @@
 //! Google Cloud Storage provider (S3-compatible via HMAC credentials)
 
+use async_trait::async_trait;
 use tokio::io::AsyncRead;
 use crate::error::Result;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
 use super::{S3Provider, S3ProviderOptions, StorageProvider};
 
 /// GCS wrapper around generic S3 provider.
@@ -56,6 +58,28 @@ impl StorageProvider for GCSProvider {
 
     async fn exists(&self, path: &str) -> Result<bool> {
         self.inner.exists(path).await
+    }
+
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        self.inner.list(prefix).await
+    }
+
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        self.inner.stat(path).await
+    }
+
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        self.inner.copy(request).await
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        Ok(ProviderCapabilities {
+            can_list: true,
+            can_stat: true,
+            can_copy: true,
+            can_cross_bucket_copy: true,
+            native_tiering: false,
+        })
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {

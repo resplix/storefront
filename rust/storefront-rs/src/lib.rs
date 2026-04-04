@@ -5,6 +5,7 @@
 pub mod client;
 pub mod config;
 pub mod error;
+pub mod lifecycle;
 pub mod path;
 pub mod presign;
 pub mod provider;
@@ -12,6 +13,10 @@ pub mod provider;
 pub use client::Client;
 pub use config::Config;
 pub use error::{Error, Result};
+pub use lifecycle::{
+    CopyRequest, LifecycleService, ObjectInfo, ObjectMetadata, ProviderCapabilities,
+    RestoreRequest, RestoreState, RestoreStatus, StorageTier, TierRouting, TransitionRequest,
+};
 pub use path::{Category, DefaultResolver, PathResolver};
 pub use presign::PresignedUrl;
 
