@@ -369,8 +369,8 @@ When you use Storefront:
 
 ## Roadmap
 
-- [ ] **v0.2:** Multi-part upload support (> 5GB files)
-- [ ] **v0.3:** Streaming pipes (Receiver<Bytes>/Sender<Bytes>)
+- [x] **v0.2:** Multi-part upload support (> 5GB files)
+- [x] **v0.3:** Streaming pipes (Receiver<Bytes>/Sender<Bytes>)
 - [ ] **v0.4:** Bandwidth metering and quota enforcement
 - [ ] **v0.5:** Event webhooks on upload completion
 - [ ] **v0.6:** Built-in malware scanning integration
