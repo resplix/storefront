@@ -80,7 +80,8 @@ This ensures:
 - ✅ **Multi-Provider:** R2, GCS, S3, local filesystem (pluggable)
 - ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
-- ✅ **Streaming:** High-performance async uploads (zero-copy where possible)
+- ✅ **High-Performance Streaming:** Zero-copy async `AsyncRead` pipeline for Rust (Resplix pipeline optimization)
+- ✅ **FFI Compatibility:** Specialized `Vec<u8>` shims for seamless Python and Node.js integration
 - ✅ **Deterministic Paths:** Same inputs → same paths across languages (verified by comprehensive conformance fixtures)
 - ✅ **Provider Agnostic:** Swap backends via config, not code
 - ✅ **Production Ready:** Used in Resplix and Summafy infrastructure
@@ -189,9 +190,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     // → "user-123/avatars/2025-03/550e8400-e29b-41d4-a716-446655440000.jpg"
 
-    // Stream upload (async)
+    // Zero-copy stream upload (async)
     let file = tokio::fs::File::open("avatar.jpg").await?;
-    client.upload(&path, file).await?;
+    let content_length = file.metadata().await?.len();
+    client.upload(&path, file, Some(content_length)).await?;
+
+    // Zero-copy stream download
+    let mut reader = client.download(&path).await?;
+    let mut output = tokio::fs::File::create("downloaded.jpg").await?;
+    tokio::io::copy(&mut reader, &mut output).await?;
 
     Ok(())
 }
