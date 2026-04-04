@@ -9,36 +9,44 @@ use super::StorageProvider;
 pub struct LocalProvider {
     // Configuration to be implemented
 }
-    /// Upload data from an async stream to the given path.
-    ///
-    /// # Arguments
-    /// * `content_length` - The exact size of the data in bytes.
-    ///   **Always provide this when known.** Without it, the SDK may have to buffer
-    ///   data in memory to calculate size before uploading.
-    ///   Obtain via: `let length = file.metadata().await?.len();`
+impl LocalProvider {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+#[async_trait]
+impl StorageProvider for LocalProvider {
     async fn upload(
         &self, 
-        _path: &str, 
+        path: &str, 
         _data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
         // TODO: Implement local file write
-        Ok(format!("local://{}", _path))
+        Ok(format!("local://{}", path))
+    }
+
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        _data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        _part_size_mb: u64,
+    ) -> Result<String> {
+        // TODO: Implement local multi-part
+        Ok(format!("local://{}", path))
     }
 
     async fn download(&self, _path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         // TODO: Implement local file read
-        // Returning empty reader as a dummy
         Ok(Box::new(tokio::io::empty()))
     }
 
     async fn delete(&self, _path: &str) -> Result<()> {
-        // TODO: Implement local file delete
         Ok(())
     }
 
     async fn exists(&self, _path: &str) -> Result<bool> {
-        // TODO: Implement local file exists check
         Ok(false)
     }
 
@@ -48,7 +56,6 @@ pub struct LocalProvider {
         _method: &str,
         _expires_in: u64,
     ) -> Result<String> {
-        // Local storage doesn't need presigning in production context
-        Ok(format!("file://{}", path))
+        Ok(format!("local://{}", path))
     }
 }
