@@ -164,6 +164,20 @@ impl Client {
         result
     }
 
+    pub async fn upload_multi_part<R>(&self, path: &str, data: R, part_size: u64) -> Result<String>
+    where
+        R: AsyncRead + Send + Unpin + 'static,
+    {
+        tracing::info!("Uploading to path (zero-copy): {}", path);
+        let result = self.provider.upload_multi_part(path, Box::new(data), part_size).await;
+        if let Err(ref e) = result {
+            tracing::error!("Upload failed for path {}: {:?}", path, e);
+        } else {
+            tracing::debug!("Upload successful for path: {}", path);
+        }
+        result
+    }
+
     /// Upload bytes to storage (binding-friendly).
     ///
     /// This is a convenience wrapper around `upload` that accepts a `Vec<u8>`
