@@ -10,6 +10,7 @@ repository = "https://github.com/Mwangi-Derrick/storefront"
 [dependencies]
 storefront-core = { path = "storefront-core" }
 tokio = { version = "1.35", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
 async-trait = "0.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
