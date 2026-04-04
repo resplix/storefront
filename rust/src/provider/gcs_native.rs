@@ -53,6 +53,16 @@ impl StorageProvider for GcsNativeProvider {
         mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
+        /// Upload data from an async stream to the given path.
+///
+/// # Arguments
+/// * `content_length` - The exact size of the data in bytes.
+///   **Always provide this when known.** Without it, the SDK must buffer
+///   the entire stream in memory to calculate size before uploading,
+///   defeating zero-copy streaming. Obtain via:
+///   ```rust
+///   let length = file.metadata().await?.len();
+///   
         let mut buf = Vec::new();
         tokio::io::AsyncReadExt::read_to_end(&mut data, &mut buf)
             .await

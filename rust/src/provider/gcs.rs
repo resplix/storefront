@@ -28,6 +28,16 @@ impl GCSProvider {
 
 #[async_trait]
 impl StorageProvider for GCSProvider {
+    /// Upload data from an async stream to the given path.
+///
+/// # Arguments
+/// * `content_length` - The exact size of the data in bytes.
+///   **Always provide this when known.** Without it, the SDK must buffer
+///   the entire stream in memory to calculate size before uploading,
+///   defeating zero-copy streaming. Obtain via:
+///   ```rust
+///   let length = file.metadata().await?.len();
+///   
     async fn upload(
         &self, 
         path: &str, 
