@@ -63,8 +63,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
 
             let client: Client = Client::new(config).await?;
-            let file = std::fs::File::open(file_path)?;
-            client.upload(storage_path, Box::new(file)).await?;
+            let file = tokio::fs::File::open(file_path).await?;
+            let metadata = file.metadata().await?;
+            client.upload(storage_path, file, Some(metadata.len())).await?;
             println!("Upload successful");
         }
         Some(("download", sub_matches)) => {
@@ -96,8 +97,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
 
             let client: Client = Client::new(config).await?;
-            let data = client.download(storage_path).await?;
-            std::fs::write(output_path, data)?;
+            let mut reader = client.download(storage_path).await?;
+            let mut file = tokio::fs::File::create(output_path).await?;
+            tokio::io::copy(&mut reader, &mut file).await?;
             println!("Download successful");
         }
         _ => {
