@@ -11,6 +11,7 @@ pub struct R2Provider {
 
 impl R2Provider {
     pub async fn new(account_id: &str, bucket: &str, access_key: &str, secret_key: &str) -> Result<Self> {
+        //can be a .eu domain so we are better of passing endpoint as a parameter
         let endpoint = format!("https://{}.r2.cloudflarestorage.com", account_id);
         let inner = S3Provider::new(S3ProviderOptions {
             endpoint,

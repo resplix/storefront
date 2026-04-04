@@ -170,12 +170,17 @@ impl StorefrontClient {
         let mut config = storefront_rs::Config::new(provider, &options.bucket);
 
         // Map JS credentials object → serde_json::Value
+        //if credentails are in the config? we initailize a hashmap
         if let Some(creds) = options.credentials {
+            //initialize hashmap with serde_json::Map
             let mut snake_map = serde_json::Map::new();
             for (key, value) in creds {
+                // for each key value pair convert the key to snake case
                 let snake_key = camel_to_snake(&key);
+                // insert the key value pair into the hashmap
                 snake_map.insert(snake_key, serde_json::Value::String(value));
             }
+            // set the credentials in the config
             config = config.with_credentials(serde_json::Value::Object(snake_map));
         }
 

@@ -50,7 +50,7 @@ impl S3Provider {
                 opts.secret_key,
                 None,
                 None,
-                "static",
+                "static",//todo: research this(compatibility with gcs backblaze r2 gcs minio and others), we can overide in the gcs r2 depending on their idiomatic s3 configs
             ))
             .endpoint_url(opts.endpoint)
             .load()

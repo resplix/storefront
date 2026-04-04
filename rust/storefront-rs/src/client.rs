@@ -24,7 +24,7 @@ pub type LifecyclePolicies = Vec<LifecyclePolicy>;
 
 /// Storefront storage client.
 pub struct Client {
-    config: Config,
+    config: Config,//user provided config
     path_resolver: Arc<dyn PathResolver>,
     provider: Box<dyn StorageProvider>,
 }
@@ -32,6 +32,8 @@ pub struct Client {
 impl Client {
     /// Create a new Storefront client.
     pub async fn new(config: Config) -> Result<Self> {
+        //checks the provider key field i the json and matches it with the enum Provider
+        //then builds the provider
         let provider = Self::build_provider(&config).await?;
 
         Ok(Client {
@@ -55,7 +57,13 @@ impl Client {
     /// Build a storage provider from the given config.
     async fn build_provider(config: &Config) -> Result<Box<dyn StorageProvider>> {
         let provider: Box<dyn StorageProvider> = match config.provider {
+            //config.provider is a string which we match with the enum Provider
+            //if it matches, we build the provider
+            // we just create the config matching a particular provider and pass it to the provider
+            //this is not the best way to do this, but it is the simplest way to do this
+            //we can overide the default values in the config
             Provider::S3 => {
+                //todo: add error handling for missing fields and alerts on mismatches
                 let endpoint = config.endpoint.clone().unwrap_or_default();
                 Box::new(
                     S3Provider::new(S3ProviderOptions {
@@ -79,6 +87,7 @@ impl Client {
                 )
             }
             Provider::R2 => {
+                //todo: add error handling for missing fields and alerts on mismatches
                 let account_id = config.credentials["account_id"].as_str().unwrap_or("");
                 let access_key = config.credentials["access_key"].as_str().unwrap_or("");
                 let secret_key = config.credentials["secret_key"].as_str().unwrap_or("");
@@ -148,7 +157,7 @@ impl Client {
             .resolve(user_id, category, filename)
             .map_err(|e| crate::error::Error::PathGeneration(e))
     }
-
+    //each provider is distint in memory, borrowing the same abtsraction layers, so when we call upload on the provider, we are calling the provider's upload method
     /// Upload data to storage from an AsyncRead source (zero-copy streaming).
     pub async fn upload<R>(&self, path: &str, data: R, content_length: Option<u64>) -> Result<String>
     where
