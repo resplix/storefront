@@ -112,10 +112,15 @@ impl PyClient {
             "s3" => storefront_rs::config::Provider::S3,
             "r2" => storefront_rs::config::Provider::R2,
             "gcs" => storefront_rs::config::Provider::GCS,
+            "google_native" | "native" => storefront_rs::config::Provider::GcsNative,
+            "minio" => storefront_rs::config::Provider::Minio,
+            "wasabi" => storefront_rs::config::Provider::Wasabi,
+            "b2" => storefront_rs::config::Provider::B2,
+            "digitalocean" | "digitalocean_spaces" | "do" => storefront_rs::config::Provider::DigitalOcean,
             "local" => storefront_rs::config::Provider::Local,
             other => {
                 return Err(to_py_value_error(format!(
-                    "unknown provider '{}': expected s3, r2, gcs, or local",
+                    "unknown provider '{}': expected s3, r2, gcs, google_native, minio, wasabi, b2, digitalocean,  or local",
                     other
                 )));
             }
