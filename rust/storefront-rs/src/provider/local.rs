@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 // use std::io::Read;
 use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
-use super::StorageProvider;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 
 /// Local filesystem storage provider.
 pub struct LocalProvider {
@@ -70,11 +70,15 @@ impl StorageProvider for LocalProvider {
 
     async fn capabilities(&self) -> Result<ProviderCapabilities> {
         Ok(ProviderCapabilities {
-            can_list: false,
-            can_stat: false,
-            can_copy: false,
-            can_cross_bucket_copy: false,
+            class: ProviderClass::Local,
+            list_supported: false,
+            stat_supported: false,
+            copy_supported: false,
+            delete_supported: false,
             native_tiering: false,
+            restore_supported: false,
+            presign_supported: false,
+            multipart_upload: false,
         })
     }
 

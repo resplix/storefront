@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use tokio::io::AsyncRead;
 use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
-use super::{S3Provider, S3ProviderOptions, StorageProvider};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
 /// R2 wrapper around the generic S3Provider
 pub struct R2Provider {
@@ -92,9 +92,17 @@ impl StorageProvider for R2Provider {
     }
 
     async fn capabilities(&self) -> Result<ProviderCapabilities> {
-        let mut capabilities = self.inner.capabilities().await?;
-        capabilities.native_tiering = false;
-        Ok(capabilities)
+        Ok(ProviderCapabilities {
+            class: ProviderClass::S3Compatible,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
+            native_tiering: false,
+            restore_supported: false,
+            presign_supported: true,
+            multipart_upload: true,
+        })
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {

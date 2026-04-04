@@ -13,8 +13,39 @@ pub use gcs_native::{GcsNativeProvider, GcsNativeProviderOptions};
 pub use local::LocalProvider;
 
 use async_trait::async_trait;
-use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderClass {
+    S3Compatible,//gcs, r2, minio, ceph etc
+    GcsNative,//gcs sdk, google cloud storage native api
+    AzureNative,//azure blob storage native api
+    Consumer,//dropbox, onedrive, google drive etc
+    Local,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderCapabilities {
+    pub class: ProviderClass,
+    pub list_supported: bool,
+    pub stat_supported: bool,
+    pub copy_supported: bool,
+    pub delete_supported: bool,
+    pub native_tiering: bool,
+    pub restore_supported: bool,
+    pub presign_supported: bool,
+    pub multipart_upload: bool,
+}
+
+impl ProviderCapabilities {
+    pub fn supports_lifecycle_utility(&self) -> bool {
+        self.stat_supported && self.delete_supported && (self.copy_supported || self.native_tiering)
+    }
+}
 
 /// Trait for storage provider implementations.
 #[async_trait]
@@ -60,13 +91,27 @@ pub trait StorageProvider: Send + Sync {
     async fn exists(&self, path: &str) -> Result<bool>;
 
     /// List objects for lifecycle and inventory operations.
-    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>>;
+    async fn list(&self, _prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        Err(Error::Provider(
+            "provider does not implement list/inventory operations".to_string(),
+        ))
+    }
 
     /// Fetch object metadata for lifecycle decisions.
-    async fn stat(&self, path: &str) -> Result<ObjectMetadata>;
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        Err(Error::Provider(format!(
+            "provider does not implement metadata inspection for {}",
+            path
+        )))
+    }
 
     /// Copy an object, optionally across buckets or into another storage tier.
-    async fn copy(&self, request: CopyRequest) -> Result<()>;
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        Err(Error::Provider(format!(
+            "provider does not implement copy for {}",
+            request.from_path
+        )))
+    }
 
     /// Report the provider's lifecycle-related capabilities.
     async fn capabilities(&self) -> Result<ProviderCapabilities>;

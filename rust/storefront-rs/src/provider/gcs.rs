@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use tokio::io::AsyncRead;
 use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities};
-use super::{S3Provider, S3ProviderOptions, StorageProvider};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
 /// GCS wrapper around generic S3 provider.
 pub struct GCSProvider {
@@ -74,11 +74,15 @@ impl StorageProvider for GCSProvider {
 
     async fn capabilities(&self) -> Result<ProviderCapabilities> {
         Ok(ProviderCapabilities {
-            can_list: true,
-            can_stat: true,
-            can_copy: true,
-            can_cross_bucket_copy: true,
+            class: ProviderClass::S3Compatible,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
             native_tiering: false,
+            restore_supported: false,
+            presign_supported: true,
+            multipart_upload: true,
         })
     }
 

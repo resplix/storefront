@@ -47,21 +47,6 @@ pub struct CopyRequest {
     pub storage_tier: Option<StorageTier>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProviderCapabilities {
-    pub can_list: bool,
-    pub can_stat: bool,
-    pub can_copy: bool,
-    pub can_cross_bucket_copy: bool,
-    pub native_tiering: bool,
-}
-
-impl ProviderCapabilities {
-    pub fn supports_lifecycle_utility(&self) -> bool {
-        self.can_stat && self.can_copy
-    }
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TierRouting {
     #[serde(default)]
@@ -142,6 +127,12 @@ impl<'a> LifecycleService<'a> {
         }
 
         if let Some(destination_bucket) = self.routing.bucket_for(&request.to_tier) {
+            if !capabilities.copy_supported {
+                return Err(Error::Provider(
+                    "provider cannot copy objects into a tier bucket".to_string(),
+                ));
+            }
+
             self.client
                 .copy(CopyRequest {
                     from_path: request.path.clone(),
@@ -155,7 +146,7 @@ impl<'a> LifecycleService<'a> {
             return Ok(());
         }
 
-        if capabilities.native_tiering {
+        if capabilities.native_tiering && capabilities.copy_supported {
             self.client
                 .copy(CopyRequest {
                     from_path: request.path.clone(),
@@ -174,6 +165,13 @@ impl<'a> LifecycleService<'a> {
     }
 
     pub async fn restore_object(&self, request: RestoreRequest) -> Result<RestoreStatus> {
+        let capabilities = self.client.capabilities().await?;
+        if !capabilities.copy_supported {
+            return Err(Error::Provider(
+                "provider cannot restore via copy-back workflow".to_string(),
+            ));
+        }
+
         let source_bucket = self.routing.bucket_for(&request.from_tier).ok_or_else(|| {
             Error::Provider("restore requires a configured source tier bucket".to_string())
         })?;

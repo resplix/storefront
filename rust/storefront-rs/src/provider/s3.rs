@@ -13,8 +13,8 @@ use tokio_util::io::ReaderStream;
 use std::time::Duration;
 
 use crate::error::{Result, Error};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, ProviderCapabilities, StorageTier};
-use super::StorageProvider;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
+use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 use anyhow::Context;
 use aws_sdk_s3::types::{CompletedPart, CompletedMultipartUpload};
 use aws_sdk_s3::primitives::ByteStream;
@@ -316,11 +316,15 @@ impl StorageProvider for S3Provider {
 
     async fn capabilities(&self) -> Result<ProviderCapabilities> {
         Ok(ProviderCapabilities {
-            can_list: true,
-            can_stat: true,
-            can_copy: true,
-            can_cross_bucket_copy: true,
+            class: ProviderClass::S3Compatible,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
             native_tiering: true,
+            restore_supported: true,
+            presign_supported: true,
+            multipart_upload: true,
         })
     }
 
