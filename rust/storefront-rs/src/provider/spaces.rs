@@ -1,0 +1,110 @@
+//! DigitalOcean Spaces provider implementation.
+
+use async_trait::async_trait;
+use tokio::io::AsyncRead;
+
+use crate::error::Result;
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
+
+use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
+
+/// DigitalOcean Spaces wrapper around the generic S3 provider.
+pub struct SpacesProvider {
+    inner: S3Provider,
+}
+
+impl SpacesProvider {
+    pub async fn new(
+        bucket: &str,
+        access_key: &str,
+        secret_key: &str,
+        region: &str,
+        endpoint_override: Option<String>,
+    ) -> Result<Self> {
+        let endpoint = endpoint_override.unwrap_or_else(|| {
+            format!("https://{}.digitaloceanspaces.com", region)
+        });
+
+        let inner = S3Provider::new(S3ProviderOptions {
+            endpoint,
+            region: region.to_string(),
+            bucket: bucket.to_string(),
+            access_key: access_key.to_string(),
+            secret_key: secret_key.to_string(),
+            force_path_style: false,
+        })
+        .await?;
+
+        Ok(Self { inner })
+    }
+}
+
+#[async_trait]
+impl StorageProvider for SpacesProvider {
+    async fn upload(
+        &self,
+        path: &str,
+        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        content_length: Option<u64>,
+    ) -> Result<String> {
+        self.inner.upload(path, data, content_length).await
+    }
+
+    async fn upload_multi_part(
+        &self,
+        path: &str,
+        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        part_size_mb: u64,
+    ) -> Result<String> {
+        self.inner.upload_multi_part(path, data, part_size_mb).await
+    }
+
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
+        self.inner.download(path).await
+    }
+
+    async fn delete(&self, path: &str) -> Result<()> {
+        self.inner.delete(path).await
+    }
+
+    async fn exists(&self, path: &str) -> Result<bool> {
+        self.inner.exists(path).await
+    }
+
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        self.inner.list(prefix).await
+    }
+
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        self.inner.stat(path).await
+    }
+
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        self.inner.copy(request).await
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        Ok(ProviderCapabilities {
+            class: ProviderClass::S3Compatible,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
+            native_tiering: false,
+            restore_supported: false,
+            presign_supported: true,
+            multipart_upload: true,
+        })
+    }
+
+    async fn restore(&self, path: &str) -> Result<RestoreStatus> {
+        Err(crate::error::Error::Provider(format!(
+            "digitalocean spaces does not expose a native restore flow for {}",
+            path
+        )))
+    }
+
+    async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
+        self.inner.presign_url(path, method, expires_in).await
+    }
+}
