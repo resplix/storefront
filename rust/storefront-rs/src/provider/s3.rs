@@ -7,13 +7,14 @@ use aws_sdk_s3::config::Builder as S3ConfigBuilder;
 use aws_sdk_s3::config::Region;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::types::StorageClass;
+use aws_sdk_s3::types::{GlacierJobParameters, RestoreRequest as AwsRestoreRequest, Tier};
 use chrono::{DateTime, Utc};
 use tokio_util::io::ReaderStream;
 
 use std::time::Duration;
 
 use crate::error::{Result, Error};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreState, RestoreStatus, StorageTier};
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 use anyhow::Context;
 use aws_sdk_s3::types::{CompletedPart, CompletedMultipartUpload};
@@ -83,6 +84,25 @@ fn tier_to_storage_class(tier: &StorageTier) -> StorageClass {
         StorageTier::Warm => StorageClass::StandardIa,
         StorageTier::Cold => StorageClass::GlacierIr,
         StorageTier::Archive => StorageClass::DeepArchive,
+    }
+}
+
+fn parse_restore_status(restore: &str) -> RestoreStatus {
+    if restore.contains("ongoing-request=\"true\"") {
+        RestoreStatus {
+            state: RestoreState::Pending,
+            message: "archive restore is in progress".to_string(),
+        }
+    } else if restore.contains("ongoing-request=\"false\"") {
+        RestoreStatus {
+            state: RestoreState::Ready,
+            message: "archived object already has a restored copy available".to_string(),
+        }
+    } else {
+        RestoreStatus {
+            state: RestoreState::Pending,
+            message: format!("restore status reported by provider: {}", restore),
+        }
     }
 }
 
@@ -326,6 +346,55 @@ impl StorageProvider for S3Provider {
             presign_supported: true,
             multipart_upload: true,
         })
+    }
+
+    async fn restore(&self, path: &str) -> Result<RestoreStatus> {
+        let head = self.client
+            .head_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("restore status check failed: {}", err)))?;
+
+        if let Some(restore) = head.restore() {
+            return Ok(parse_restore_status(restore));
+        }
+
+        let request = AwsRestoreRequest::builder()
+            .days(7)
+            .glacier_job_parameters(
+                GlacierJobParameters::builder()
+                    .tier(Tier::Standard)
+                    .build()
+                    .map_err(|err| Error::Provider(format!("restore request build failed: {}", err)))?,
+            )
+            .build();
+
+        match self.client
+            .restore_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .restore_request(request)
+            .send()
+            .await
+        {
+            Ok(_) => Ok(RestoreStatus {
+                state: RestoreState::Pending,
+                message: "archive restore requested from the provider".to_string(),
+            }),
+            Err(err) => {
+                let message = err.to_string();
+                if message.contains("ObjectAlreadyInActiveTierError") {
+                    Ok(RestoreStatus {
+                        state: RestoreState::Ready,
+                        message: "object is already available in an active tier".to_string(),
+                    })
+                } else {
+                    Err(Error::Provider(format!("restore failed: {}", message)))
+                }
+            }
+        }
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {

@@ -16,7 +16,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -115,6 +115,14 @@ pub trait StorageProvider: Send + Sync {
 
     /// Report the provider's lifecycle-related capabilities.
     async fn capabilities(&self) -> Result<ProviderCapabilities>;
+
+    /// Restore an archived object when the provider supports a native restore flow.
+    async fn restore(&self, path: &str) -> Result<RestoreStatus> {
+        Err(Error::Provider(format!(
+            "provider does not implement native restore for {}",
+            path
+        )))
+    }
 
     /// Generate a presigned URL for temporary access.
     async fn presign_url(

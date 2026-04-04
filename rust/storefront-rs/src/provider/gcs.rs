@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use tokio::io::AsyncRead;
 use crate::error::Result;
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
 /// GCS wrapper around generic S3 provider.
@@ -84,6 +84,13 @@ impl StorageProvider for GCSProvider {
             presign_supported: true,
             multipart_upload: true,
         })
+    }
+
+    async fn restore(&self, path: &str) -> Result<RestoreStatus> {
+        Err(crate::error::Error::Provider(format!(
+            "gcs interoperability backend does not expose a native restore flow for {}",
+            path
+        )))
     }
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
