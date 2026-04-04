@@ -44,6 +44,15 @@ impl StorageProvider for GCSProvider {
         self.inner.upload(path, data, content_length).await
     }
 
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        part_size: u64,
+    ) -> Result<String> {
+        self.inner.upload_multi_part(path, data, part_size).await
+    }
+
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         self.inner.download(path).await
     }
