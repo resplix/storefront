@@ -2,8 +2,8 @@
 package main
 
 import (
+	"context"
 	"fmt"
-    "context"
 	"github.com/Mwangi-Derrick/storefront/go/storage/provider"
 )
 
@@ -15,9 +15,9 @@ func main() {
 		ProjectID:  "my-project",
 	})
 	s3, err := provider.NewS3Provider(provider.S3Config{
-		Bucket:      "media-bucket",
-		Region:      "us-east-1",
-		Endpoint:    "https://s3.amazonaws.com",
+		Bucket:    "media-bucket",
+		Region:    "us-east-1",
+		Endpoint:  "https://s3.amazonaws.com",
 		AccessKey: "AKIA...",
 		SecretKey: "abc123...",
 	})

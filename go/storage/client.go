@@ -10,10 +10,10 @@ import (
 
 // LifecyclePolicy represents a lifecycle management rule
 type LifecyclePolicy struct {
-	Prefix     string        // Path prefix to match (e.g., "uploads/2024-*")
-	Action     string        // Action: "ARCHIVE", "DELETE", "TIER_CHANGE"
-	DaysOld    int           // Age threshold in days
-	TargetTier string        // Target storage tier (e.g., "COLD_LINE", "ARCHIVE")
+	Prefix     string // Path prefix to match (e.g., "uploads/2024-*")
+	Action     string // Action: "ARCHIVE", "DELETE", "TIER_CHANGE"
+	DaysOld    int    // Age threshold in days
+	TargetTier string // Target storage tier (e.g., "COLD_LINE", "ARCHIVE")
 }
 
 // LifecyclePolicies is a slice of lifecycle policies
@@ -54,9 +54,9 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 
 	switch config.Provider {
 	case ProviderR2:
-		p,err := provider.NewR2Provider(provider.R2Config{
-			Bucket:   config.Bucket,
-			Endpoint: config.Endpoint,
+		p, err := provider.NewR2Provider(provider.R2Config{
+			Bucket:    config.Bucket,
+			Endpoint:  config.Endpoint,
 			AccountID: config.Credentials["account_id"].(string),
 			AccessKey: config.Credentials["access_key_id"].(string),
 			SecretKey: config.Credentials["secret_access_key"].(string),
@@ -68,10 +68,10 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 	case ProviderS3:
 		p, err := provider.NewS3Provider(
 			provider.S3Config{
-				Bucket:      config.Bucket,
-				Region:          config.Region,
-				Endpoint:        config.Endpoint,
-				AccessKey:     config.Credentials["access_key_id"].(string),
+				Bucket:    config.Bucket,
+				Region:    config.Region,
+				Endpoint:  config.Endpoint,
+				AccessKey: config.Credentials["access_key_id"].(string),
 				SecretKey: config.Credentials["secret_access_key"].(string),
 			})
 		if err != nil {
@@ -93,10 +93,10 @@ func NewClient(ctx context.Context, config *Config) (*Client, error) {
 		} else {
 			p, err := provider.NewS3Provider(
 				provider.S3Config{
-					Bucket:      config.Bucket,
-					Region:          config.Region,
-					Endpoint:        "https://storage.googleapis.com",
-					AccessKey:     config.Credentials["access_key_id"].(string),
+					Bucket:    config.Bucket,
+					Region:    config.Region,
+					Endpoint:  "https://storage.googleapis.com",
+					AccessKey: config.Credentials["access_key_id"].(string),
 					SecretKey: config.Credentials["secret_access_key"].(string),
 				})
 			if err != nil {
@@ -134,9 +134,9 @@ func NewClientWithResolver(ctx context.Context, config *Config, resolver PathRes
 
 	switch config.Provider {
 	case ProviderR2:
-		p,err := provider.NewR2Provider(provider.R2Config{
-			Bucket:   config.Bucket,
-			Endpoint: config.Endpoint,
+		p, err := provider.NewR2Provider(provider.R2Config{
+			Bucket:    config.Bucket,
+			Endpoint:  config.Endpoint,
 			AccountID: config.Credentials["account_id"].(string),
 			AccessKey: config.Credentials["access_key_id"].(string),
 			SecretKey: config.Credentials["secret_access_key"].(string),
@@ -148,10 +148,10 @@ func NewClientWithResolver(ctx context.Context, config *Config, resolver PathRes
 	case ProviderS3:
 		p, err := provider.NewS3Provider(
 			provider.S3Config{
-				Bucket:      config.Bucket,
-				Region:          config.Region,
-				Endpoint:        config.Endpoint,
-				AccessKey:     config.Credentials["access_key_id"].(string),
+				Bucket:    config.Bucket,
+				Region:    config.Region,
+				Endpoint:  config.Endpoint,
+				AccessKey: config.Credentials["access_key_id"].(string),
 				SecretKey: config.Credentials["secret_access_key"].(string),
 			})
 		if err != nil {
@@ -173,10 +173,10 @@ func NewClientWithResolver(ctx context.Context, config *Config, resolver PathRes
 		} else {
 			p, err := provider.NewS3Provider(
 				provider.S3Config{
-					Bucket:      config.Bucket,
-					Region:          config.Region,
-					Endpoint:        "https://storage.googleapis.com",
-					AccessKey:     config.Credentials["access_key_id"].(string),
+					Bucket:    config.Bucket,
+					Region:    config.Region,
+					Endpoint:  "https://storage.googleapis.com",
+					AccessKey: config.Credentials["access_key_id"].(string),
 					SecretKey: config.Credentials["secret_access_key"].(string),
 				})
 			if err != nil {

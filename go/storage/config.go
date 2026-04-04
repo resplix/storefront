@@ -19,8 +19,9 @@ type Config struct {
 	Credentials map[string]interface{} `json:"credentials,omitempty"`
 	Region      string                 `json:"region,omitempty"`
 	Endpoint    string                 `json:"endpoint,omitempty"`
-    GCSNative   bool                   `json:"gcs_native,omitempty"`
+	GCSNative   bool                   `json:"gcs_native,omitempty"`
 }
+
 // NewConfig creates a new configuration
 func NewConfig(provider Provider, bucket string) *Config {
 	return &Config{

@@ -10,13 +10,13 @@ import (
 )
 
 var (
-	provider   string
-	bucket     string
-	accessKey  string
-	secretKey  string
-	filePath   string
+	provider    string
+	bucket      string
+	accessKey   string
+	secretKey   string
+	filePath    string
 	storagePath string
-	outputPath string
+	outputPath  string
 )
 
 func main() {
