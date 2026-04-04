@@ -9,8 +9,9 @@ use aws_sdk_s3::config::Builder as S3ConfigBuilder;
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::primitives::ByteStream;
 use aws_types::region::Region;
-use std::io::Read;
 use std::time::Duration;
+use tokio_util::io::{ReaderStream, StreamReader};
+use log::debug;
 
 use crate::error::Result;
 use super::StorageProvider;
@@ -69,26 +70,38 @@ impl S3Provider {
 
 #[async_trait]
 impl StorageProvider for S3Provider {
-    async fn upload(&self, path: &str, mut data: Box<dyn Read + Send>) -> Result<String> {
-        let mut buffer = Vec::new();
-        data.read_to_end(&mut buffer)
-            .map_err(|err| crate::error::Error::Provider(format!("read to end failed: {}", err)))?;
+    async fn upload(
+        &self, 
+        path: &str, 
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        content_length: Option<u64>,
+    ) -> Result<String> {
+        let stream = ReaderStream::new(data);
+        
+        // Use hyper::Body mapped to SdkBody, or just rely on ByteStream from stream
+        // aws_sdk_s3 primitives provide this usually via hyper compat
+        // We'll see what aws_sdk_s3 expects. Let's try aws_smithy_types::body::SdkBody::from_body_0_4
+        // Since AWS SDK version often exposes this:
+        let body = aws_sdk_s3::primitives::ByteStream::new(aws_smithy_types::body::SdkBody::from_body_0_4(stream));
 
-        let body = ByteStream::from(buffer);
-
-        self.client
+        let mut req = self.client
             .put_object()
             .bucket(&self.bucket)
             .key(path)
-            .body(body)
-            .send()
+            .body(body);
+            
+        if let Some(cl) = content_length {
+            req = req.content_length(cl as i64);
+        }
+
+        req.send()
             .await
             .map_err(|err| crate::error::Error::Provider(format!("upload failed: {}", err)))?;
 
         Ok(path.to_string())
     }
 
-async fn download(&self, path: &str) -> Result<Vec<u8>> {
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let output = self.client
             .get_object()
             .bucket(&self.bucket)
@@ -97,14 +110,11 @@ async fn download(&self, path: &str) -> Result<Vec<u8>> {
             .await
             .map_err(|err| crate::error::Error::Provider(format!("download failed: {}", err)))?;
 
-        let bytes = output
-            .body
-            .collect()
-            .await
-            .map_err(|err| crate::error::Error::Provider(format!("stream failed: {}", err)))?
-            .into_bytes();
-
-        Ok(bytes.to_vec())
+        use futures::StreamExt;
+        let stream = output.body.map(|res| res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e)));
+        let reader = StreamReader::new(stream);
+        
+        Ok(Box::new(reader))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {

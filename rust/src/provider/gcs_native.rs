@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use google_cloud_storage::client::{Storage, StorageControl};
 use bytes::Bytes;
+use tokio_util::io::StreamReader;
 use crate::error::Result;
 use super::StorageProvider;
 
@@ -46,9 +47,15 @@ impl GcsNativeProvider {
 
 #[async_trait]
 impl StorageProvider for GcsNativeProvider {
-    async fn upload(&self, path: &str, mut data: Box<dyn std::io::Read + Send>) -> Result<String> {
+    async fn upload(
+        &self, 
+        path: &str, 
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        _content_length: Option<u64>,
+    ) -> Result<String> {
         let mut buf = Vec::new();
-        data.read_to_end(&mut buf)
+        tokio::io::AsyncReadExt::read_to_end(&mut data, &mut buf)
+            .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native read failed: {}", e)))?;
 
         let payload = Bytes::from(buf);
@@ -61,22 +68,17 @@ impl StorageProvider for GcsNativeProvider {
         Ok(path.to_string())
     }
 
-    async fn download(&self, path: &str) -> Result<Vec<u8>> {
-        let mut reader = self
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
+        let reader = self
             .client
             .read_object(self.bucket.clone(), path)
             .send()
             .await
             .map_err(|e| crate::error::Error::Provider(format!("gcs native download failed: {}", e)))?;
 
-        let mut chunks = Vec::new();
-        while let Some(chunk) = reader.next().await.transpose().map_err(|e| {
-            crate::error::Error::Provider(format!("gcs native stream failed: {}", e))
-        })? {
-            chunks.extend_from_slice(&chunk);
-        }
-
-        Ok(chunks)
+        use futures::StreamExt;
+        let stream = reader.map(|res| res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e)));
+        Ok(Box::new(StreamReader::new(stream)))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {

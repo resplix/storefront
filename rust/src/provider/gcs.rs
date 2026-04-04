@@ -28,11 +28,16 @@ impl GCSProvider {
 
 #[async_trait]
 impl StorageProvider for GCSProvider {
-    async fn upload(&self, path: &str, data: Box<dyn std::io::Read + Send>) -> Result<String> {
-        self.inner.upload(path, data).await
+    async fn upload(
+        &self, 
+        path: &str, 
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        content_length: Option<u64>,
+    ) -> Result<String> {
+        self.inner.upload(path, data, content_length).await
     }
 
-    async fn download(&self, path: &str) -> Result<Vec<u8>> {
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         self.inner.download(path).await
     }
 
