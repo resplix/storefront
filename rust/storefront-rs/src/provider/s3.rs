@@ -47,18 +47,23 @@ impl S3Provider {
                 .or_default_provider()
         };
 
-        let shared_config = aws_config::defaults(aws_config::BehaviorVersion::latest())
+        let config_loader = aws_config::defaults(aws_config::BehaviorVersion::latest())
             .region(region_provider)
             .credentials_provider(aws_credential_types::Credentials::new(
-                opts.access_key,
-                opts.secret_key,
+                opts.access_key.clone(),
+                opts.secret_key.clone(),
                 None,
                 None,
                 "static",//todo: research this(compatibility with gcs backblaze r2 gcs minio and others), we can overide in the gcs r2 depending on their idiomatic s3 configs
-            ))
-            .endpoint_url(opts.endpoint)
-            .load()
-            .await;
+            ));
+
+        let config_loader = if opts.endpoint.is_empty() {
+            config_loader
+        } else {
+            config_loader.endpoint_url(opts.endpoint.clone())
+        };
+
+        let shared_config = config_loader.load().await;
 
         let s3_config = S3ConfigBuilder::from(&shared_config)
             .force_path_style(opts.force_path_style)
