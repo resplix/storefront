@@ -121,6 +121,8 @@ npm install @resplix/storefront-node
 pip install storefront-py
 ```
 
+Config templates live in [config/example.yaml](config/example.yaml), [config/dev.yaml](config/dev.yaml), and [config/prod.yaml](config/prod.yaml). They now include preset notes for `digitalocean_spaces`, `wasabi`, `minio`, and `backblaze_b2`.
+
 ---
 
 ## Quick Start

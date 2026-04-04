@@ -1,7 +1,8 @@
 # Storefront Configuration Example
 
-# Storage provider: r2, gcs, s3, local
-provider: "r2"
+# Storage provider:
+# s3, r2, gcs, digitalocean_spaces, wasabi, minio, backblaze_b2, local
+provider: "s3"
 
 # Bucket name
 bucket: "media-production"
@@ -10,26 +11,41 @@ bucket: "media-production"
 region: "us-east-1"
 
 # Provider-specific endpoint (optional)
+# Required for MinIO and Backblaze B2 S3 API.
 endpoint: ""
+
+# GCS backend selection:
+# - omit for the S3/HMAC interoperability path
+# - set to "googlenative" for the native Google SDK backend
+gcs_backend:
 
 # Credentials format depends on provider
 credentials:
+  # S3 / Spaces / Wasabi / MinIO / Backblaze B2 S3 API:
+  access_key: "your-access-key"
+  secret_key: "your-secret-key"
+
   # R2 example:
   # account_id: "your-account-id"
-  # access_key_id: "your-access-key"
-  # access_key_secret: "your-secret-key"
+  # access_key: "your-access-key"
+  # secret_key: "your-secret-key"
+  # is_eu: false
+  # is_fedramp: false
 
-  # GCS example:
-  # project_id: "your-project"
-  # key_file: "/path/to/service-account-key.json"
+  # GCS via S3/HMAC example:
+  # access_key: "your-hmac-access-key"
+  # secret_key: "your-hmac-secret"
 
-  # S3 example:
-  # access_key_id: "your-access-key"
-  # secret_access_key: "your-secret-key"
-  # session_token: "" # optional
+  # GCS native example (set gcs_backend: "googlenative"):
+  # credentials_file: "/path/to/service-account.json"
+  # project_id: "your-gcp-project"
 
-  # Local example:
-  # base_path: "/tmp/storefront-storage"
+  # Backblaze B2 example:
+  # access_key: "your-key-id"
+  # secret_key: "your-application-key"
+  # s3_endpoint: "https://s3.us-west-004.backblazeb2.com"
+
+  # Local provider currently ignores credentials.
 
 # Presigned URL expiration
 presign_expires_default: 3600 # 1 hour in seconds
@@ -46,3 +62,49 @@ server:
 logging:
   level: "info" # debug, info, warn, error
   format: "json" # json, text
+
+# Provider presets reference
+#
+# AWS S3:
+# provider: "s3"
+# region: "us-east-1"
+#
+# Cloudflare R2:
+# provider: "r2"
+# bucket: "media-production"
+# credentials:
+#   account_id: "your-account-id"
+#   access_key: "your-access-key"
+#   secret_key: "your-secret-key"
+#
+# GCS via S3/HMAC:
+# provider: "gcs"
+# bucket: "media-production"
+# credentials:
+#   access_key: "your-hmac-access-key"
+#   secret_key: "your-hmac-secret"
+#
+# GCS native SDK:
+# provider: "gcs"
+# gcs_backend: "googlenative"
+# bucket: "media-production"
+# credentials:
+#   credentials_file: "/path/to/service-account.json"
+#   project_id: "your-gcp-project"
+#
+# DigitalOcean Spaces:
+# provider: "digitalocean_spaces"
+# region: "nyc3"
+#
+# Wasabi:
+# provider: "wasabi"
+# region: "us-east-1"
+#
+# MinIO:
+# provider: "minio"
+# endpoint: "http://127.0.0.1:9000"
+# region: "us-east-1"
+#
+# Backblaze B2:
+# provider: "backblaze_b2"
+# endpoint: "https://s3.us-west-004.backblazeb2.com"

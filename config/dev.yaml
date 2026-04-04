@@ -4,8 +4,10 @@ provider: "local"
 bucket: "development"
 region: ""
 endpoint: ""
+gcs_backend:
 
 credentials:
+  # The current local provider is still a lightweight development stub.
   base_path: "./storage-dev"
 
 presign_expires_default: 86400 # 24 hours
