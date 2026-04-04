@@ -166,9 +166,13 @@ impl<'a> LifecycleService<'a> {
 
     pub async fn restore_object(&self, request: RestoreRequest) -> Result<RestoreStatus> {
         let capabilities = self.client.capabilities().await?;
+        if capabilities.restore_supported {
+            return self.client.restore(&request.path).await;
+        }
+
         if !capabilities.copy_supported {
             return Err(Error::Provider(
-                "provider cannot restore via copy-back workflow".to_string(),
+                "provider cannot restore natively or via copy-back workflow".to_string(),
             ));
         }
 
