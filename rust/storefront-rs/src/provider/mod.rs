@@ -4,12 +4,20 @@ pub mod r2;
 pub mod gcs;
 pub mod gcs_native;
 pub mod s3;
+pub mod spaces;
+pub mod wasabi;
+pub mod minio;
+pub mod b2;
 pub mod local;
 
 pub use s3::{S3Provider, S3ProviderOptions};
 pub use r2::R2Provider;
 pub use gcs::GCSProvider;
 pub use gcs_native::{GcsNativeProvider, GcsNativeProviderOptions};
+pub use spaces::SpacesProvider;
+pub use wasabi::WasabiProvider;
+pub use minio::MinioProvider;
+pub use b2::B2Provider;
 pub use local::LocalProvider;
 
 use async_trait::async_trait;
