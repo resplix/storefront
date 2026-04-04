@@ -154,46 +154,35 @@ impl Client {
     where
         R: AsyncRead + Send + Unpin + 'static,
     {
-        const DEFAULT_PART_SIZE: u64 = 5 * 1024 * 1024; // 5MB
-        const MAX_PART_SIZE: u64 = 5 * 1024 * 1024 * 1024; // 5GB
-        tracing::info!("Uploading to path (zero-copy): {}", path);
+        const DEFAULT_PART_SIZE_MB: u64 = 5; // 5MB
+        const MAX_DIRECT_UPLOAD_SIZE: u64 = 5 * 1024 * 1024 * 1024; // 5GB
+
         match content_length {
-            Some(length) if length < MAX_PART_SIZE => {
-                // Small file - single upload
-                tracing::info!("Small file ({} bytes), using direct upload", length);
-                self.provider.upload(path, Box::new(data), length).await
+            Some(length) if length <= MAX_DIRECT_UPLOAD_SIZE => {
+                // Small file or known size <= 5GB - single upload
+                tracing::info!("Using direct stream upload for path: {} ({} bytes)", path, length);
+                self.provider.upload(path, Box::new(data), Some(length)).await
             }
-            //if length is provided but greater than MAX_PART_SIZE (5GB)
-            Some(length) if length > MAX_PART_SIZE => {
-                // Large file - multipart upload
-                tracing::info!("Large file ({} bytes), using multipart upload", length);
-                self.provider.upload_multi_part(path, Box::new(data), DEFAULT_PART_SIZE).await
+            Some(length) => {
+                // Known size > 5GB - must use multipart
+                tracing::info!("Large file ({} bytes), using multipart upload for path: {}", length, path);
+                self.provider.upload_multi_part(path, Box::new(data), DEFAULT_PART_SIZE_MB).await
             }
             None => {
-              tracing::info!("Content length is not provided, using multi-part upload for path: {}", path);
-              let result = self.upload_multi_part(path, data, DEFAULT_PART_SIZE).await;
-              if let Err(ref e) = result {
-                    tracing::error!("Multi-part upload failed for path {}: {:?}", path, e);
-                } else {
-                    tracing::debug!("Multi-part upload successful for path: {}", path);
-                }
-                result
+                // Unknown size - use multipart to avoid full-file buffering
+                tracing::info!("Unknown content length, using multipart upload for path: {}", path);
+                self.provider.upload_multi_part(path, Box::new(data), DEFAULT_PART_SIZE_MB).await
             }
         }
     }
 
-    pub async fn upload_multi_part<R>(&self, path: &str, data: R, part_size: u64) -> Result<String>
+    /// Upload data using multipart strategy explicitly.
+    pub async fn upload_multi_part<R>(&self, path: &str, data: R, part_size_mb: u64) -> Result<String>
     where
         R: AsyncRead + Send + Unpin + 'static,
     {
-        tracing::info!("Uploading to path (zero-copy): {}", path);
-        let result = self.provider.upload_multi_part(path, Box::new(data), part_size).await;
-        if let Err(ref e) = result {
-            tracing::error!("Upload failed for path {}: {:?}", path, e);
-        } else {
-            tracing::debug!("Upload successful for path: {}", path);
-        }
-        result
+        tracing::info!("Starting explicit multipart upload for path: {} (part size: {}MB)", path, part_size_mb);
+        self.provider.upload_multi_part(path, Box::new(data), part_size_mb).await
     }
 
     /// Upload bytes to storage (binding-friendly).

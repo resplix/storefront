@@ -1,6 +1,6 @@
 //! Cloudflare R2 provider implementation.
 
-use async_trait::async_trait;
+use tokio::io::AsyncRead;
 use crate::error::Result;
 use super::{S3Provider, S3ProviderOptions, StorageProvider};
 
@@ -27,13 +27,6 @@ impl R2Provider {
 
 #[async_trait]
 impl StorageProvider for R2Provider {
-    /// Upload data from an async stream to the given path.
-    ///
-    /// # Arguments
-    /// * `content_length` - The exact size of the data in bytes.
-    ///   **Always provide this when known.** Without it, the SDK may have to buffer
-    ///   data in memory to calculate size before uploading.
-    ///   Obtain via: `let length = file.metadata().await?.len();`
     async fn upload(
         &self, 
         path: &str, 
@@ -42,9 +35,14 @@ impl StorageProvider for R2Provider {
     ) -> Result<String> {
         self.inner.upload(path, data, content_length).await
     }
-
-    async fn upload_multi_part(&self, path: &str, data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>, part_size: u64) -> Result<String> {
-        self.inner.upload_multi_part(path, data, part_size).await
+    
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        part_size_mb: u64,
+    ) -> Result<String> {
+        self.inner.upload_multi_part(path, data, part_size_mb).await
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {

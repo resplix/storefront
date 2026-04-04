@@ -10,8 +10,13 @@ use tokio_util::io::ReaderStream;
 
 use std::time::Duration;
 
-use crate::error::Result;
+use crate::error::{Result, Error};
 use super::StorageProvider;
+use anyhow::Context;
+use aws_sdk_s3::types::{CompletedPart, CompletedMultipartUpload};
+use aws_sdk_s3::primitives::ByteStream;
+use bytes::BytesMut;
+use tokio::io::AsyncReadExt;
 
 /// Config for S3-compatible provider.
 pub struct S3Provider {
@@ -66,13 +71,6 @@ impl S3Provider {
 
 #[async_trait]
 impl StorageProvider for S3Provider {
-    /// Upload data from an async stream to the given path.
-    ///
-    /// # Arguments
-    /// * `content_length` - The exact size of the data in bytes.
-    ///   **Always provide this when known.** Without it, the SDK may have to buffer
-    ///   the entire stream (or large parts of it) in memory to calculate size before uploading.
-    ///   Obtain via: `let length = file.metadata().await?.len();`
     async fn upload(
         &self, 
         path: &str, 
@@ -82,7 +80,7 @@ impl StorageProvider for S3Provider {
         let stream = ReaderStream::new(data);
         
         let hyper_body = hyper::Body::wrap_stream(stream);
-        let body = aws_sdk_s3::primitives::ByteStream::from_body_0_4(hyper_body);
+        let body = ByteStream::from_body_0_4(hyper_body);
 
         let mut req = self.client
             .put_object()
@@ -96,7 +94,7 @@ impl StorageProvider for S3Provider {
 
         req.send()
             .await
-            .map_err(|err| crate::error::Error::Provider(format!("upload failed: {}", err)))?;
+            .map_err(|err| Error::Provider(format!("upload failed: {}", err)))?;
 
         Ok(path.to_string())
     }
@@ -105,7 +103,7 @@ impl StorageProvider for S3Provider {
         &self, 
         path: &str, 
         mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
-        part_size: u64,
+        part_size_mb: u64,
     ) -> Result<String> {
         let bucket = &self.bucket;
         let key = path;
@@ -113,26 +111,29 @@ impl StorageProvider for S3Provider {
         let multipart_res = self.client
             .create_multipart_upload()
             .bucket(bucket)
-            .key(&key)
+            .key(key)
             .send()
             .await
-            .map_err(|err| crate::error::Error::Provider(format!("upload failed: {}", err)))?;
+            .map_err(|err| Error::Provider(format!("upload failed: {}", err)))?;
 
-        let upload_id = multipart_res.upload_id().context("No upload ID")?;
+        let upload_id = multipart_res.upload_id().context("No upload ID")
+            .map_err(|e| Error::Provider(e.to_string()))?;
         let mut completed_parts: Vec<CompletedPart> = Vec::new();
         
-        let chunk_size = part_size as usize * 1024 * 1024;
+        let chunk_size = part_size_mb as usize * 1024 * 1024;
         let mut buffer = BytesMut::with_capacity(chunk_size);
 
         let mut part_number = 1;
         loop {
             while buffer.len() < chunk_size {
-                let n = reader.read_buf(&mut buffer).await?;
+                let n = data.read_buf(&mut buffer).await
+                    .map_err(|e| Error::Provider(format!("read failed: {}", e)))?;
                 if n == 0 { break; }
             }
 
             if buffer.is_empty() { break; }
 
+            // Split off the first `chunk_size` bytes or all remaining bytes.
             let upload_size = buffer.len().min(chunk_size);
             let chunk = buffer.split_to(upload_size).freeze();
             let body = ByteStream::from(chunk);
@@ -140,13 +141,13 @@ impl StorageProvider for S3Provider {
             let upload_part_res = self.client
                 .upload_part()
                 .bucket(bucket)
-                .key(&key)
+                .key(key)
                 .upload_id(upload_id)
                 .part_number(part_number)
                 .body(body)
                 .send()
                 .await
-                .context(format!("Failed to upload part {} to R2", part_number))?;
+                .map_err(|err| Error::Provider(format!("Failed to upload part {}: {}", part_number, err)))?;
 
             completed_parts.push(
                 CompletedPart::builder()
@@ -161,7 +162,7 @@ impl StorageProvider for S3Provider {
         self.client
             .complete_multipart_upload()
             .bucket(bucket)
-            .key(&key)
+            .key(key)
             .upload_id(upload_id)
             .multipart_upload(
                 CompletedMultipartUpload::builder()
@@ -170,7 +171,7 @@ impl StorageProvider for S3Provider {
             )
             .send()
             .await
-            .context("Failed to complete multipart upload in R2")?;
+            .map_err(|err| Error::Provider(format!("Failed to complete multipart upload: {}", err)))?;
 
         Ok(path.to_string())
     }
