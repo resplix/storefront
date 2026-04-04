@@ -25,6 +25,13 @@ pub trait StorageProvider: Send + Sync {
         content_length: Option<u64>,
     ) -> Result<String>;
 
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        part_size: u64,
+    ) -> Result<String>;
+
     /// Download data from the specified path.
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
