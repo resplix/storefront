@@ -154,14 +154,30 @@ impl Client {
     where
         R: AsyncRead + Send + Unpin + 'static,
     {
+        const DEFAULT_PART_SIZE: u64 = 5 * 1024 * 1024;
         tracing::info!("Uploading to path (zero-copy): {}", path);
-        let result = self.provider.upload(path, Box::new(data), content_length).await;
-        if let Err(ref e) = result {
-            tracing::error!("Upload failed for path {}: {:?}", path, e);
-        } else {
-            tracing::debug!("Upload successful for path: {}", path);
+        match content_length {
+            Some(length) => {
+                tracing::info!("Content length is provided, using upload for path: {}", path);
+                let result = self.provider.upload(path, Box::new(data), length).await;
+                if let Err(ref e) = result {
+                    tracing::error!("Upload failed for path {}: {:?}", path, e);
+                } else {
+                    tracing::debug!("Upload successful for path: {}", path);
+                }
+                result
+            }
+            None => {
+              tracing::info!("Content length is not provided, using multi-part upload for path: {}", path);
+              let result = self.upload_multi_part(path, data, DEFAULT_PART_SIZE).await;
+              if let Err(ref e) = result {
+                    tracing::error!("Multi-part upload failed for path {}: {:?}", path, e);
+                } else {
+                    tracing::debug!("Multi-part upload successful for path: {}", path);
+                }
+                result
+            }
         }
-        result
     }
 
     pub async fn upload_multi_part<R>(&self, path: &str, data: R, part_size: u64) -> Result<String>
