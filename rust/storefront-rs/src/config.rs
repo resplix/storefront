@@ -88,7 +88,9 @@ impl Config {
             gcs_backend: None,
         }
     }
-
+   //mut self allows use to override the default values, or even on the fly...ie set a value and correct it later
+   //this is a common pattern in rust for builder pattern
+   //ownership gets lost and replace with new value
     /// Set credentials from JSON value.
     pub fn with_credentials(mut self, credentials: serde_json::Value) -> Self {
         self.credentials = credentials;
@@ -102,6 +104,9 @@ impl Config {
     }
 
     /// Set endpoint.
+    /// This can help especially when using R2 that has .eu.r2.cloudflarestorage.com endpoint, .r2.cloudflarestorage.com endpoint and .fedramp.r2.cloudflarestorage.com endpoint
+    /// This way the user is not forced to use the default endpoint.
+    /// or when using S3-compatible services that have custom endpoints.
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = Some(endpoint.into());
         self
