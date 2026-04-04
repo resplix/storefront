@@ -81,6 +81,8 @@ This ensures:
 - ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
 - ✅ **High-Performance Streaming:** Zero-copy async `AsyncRead` pipeline for Rust (Resplix pipeline optimization)
+- ✅ **Automatic Multipart Fallback:** Intelligently switches to multipart/resumable uploads if `content_length` is missing or > 5GB
+- ✅ **Granular Control:** User-defined part sizes for fine-tuned memory management during large transfers
 - ✅ **FFI Compatibility:** Specialized `Vec<u8>` shims for seamless Python and Node.js integration
 - ✅ **Deterministic Paths:** Same inputs → same paths across languages (verified by comprehensive conformance fixtures)
 - ✅ **Provider Agnostic:** Swap backends via config, not code
@@ -191,13 +193,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // → "user-123/avatars/2025-03/550e8400-e29b-41d4-a716-446655440000.jpg"
 
     // Zero-copy stream upload (async)
-    let file = tokio::fs::File::open("avatar.jpg").await?;
+    // Intelligent fallback: if content_length is None or > 5GB, 
+    // it automatically uses multipart/resumable upload.
+    let file = tokio::fs::File::open("large_video.mp4").await?;
     let content_length = file.metadata().await?.len();
     client.upload(&path, file, Some(content_length)).await?;
 
+    // Manual multipart control (e.g. for unknown size pipes)
+    let pipe = some_async_pipe(); 
+    client.upload_multi_part(&path, pipe, 10).await?; // 10MB parts
+
     // Zero-copy stream download
     let mut reader = client.download(&path).await?;
-    let mut output = tokio::fs::File::create("downloaded.jpg").await?;
+    let mut output = tokio::fs::File::create("downloaded.mp4").await?;
     tokio::io::copy(&mut reader, &mut output).await?;
 
     Ok(())
