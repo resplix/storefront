@@ -1,14 +1,17 @@
 //! Google Cloud Storage native provider (GCS SDK).
-
+ 
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use google_cloud_storage::client::{Storage, StorageControl};
-use google_cloud_storage::http::objects::upload::{UploadObjectRequest, UploadType, Media};
-use google_cloud_storage::http::objects::get::GetObjectRequest;
-use google_cloud_storage::http::objects::delete::DeleteObjectRequest;
-use bytes::Bytes;
+use google_cloud_storage::model::Object;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio_stream::StreamExt;
-use crate::error::{Result, Error};
-use super::StorageProvider;
+use tokio_stream::wrappers::ReceiverStream;
+use bytes::Bytes;
+
+use crate::error::{Error, Result};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
+
+use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 
 /// Config for GCS native provider.
 #[derive(Debug, Clone)]
@@ -33,12 +36,12 @@ impl GcsNativeProvider {
         let client = Storage::builder()
             .build()
             .await
-            .map_err(|e| crate::error::Error::Provider(format!("gcs native client init failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("gcs native client init failed: {}", e)))?;
 
         let control_client = StorageControl::builder()
             .build()
             .await
-            .map_err(|e| crate::error::Error::Provider(format!("gcs native control client init failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("gcs native control client init failed: {}", e)))?;
 
         Ok(Self {
             client,
@@ -46,65 +49,95 @@ impl GcsNativeProvider {
             bucket: opts.bucket,
         })
     }
+
+    fn bucket_resource(&self, bucket: &str) -> String {
+        format!("projects/_/buckets/{}", bucket)
+    }
+
+    fn current_bucket_resource(&self) -> String {
+        self.bucket_resource(&self.bucket)
+    }
+}
+
+fn gcs_tier_name(tier: &StorageTier) -> &'static str {
+    match tier {
+        StorageTier::Hot => "STANDARD",
+        StorageTier::Warm => "NEARLINE",
+        StorageTier::Cold => "COLDLINE",
+        StorageTier::Archive => "ARCHIVE",
+    }
+}
+
+fn is_not_found(message: &str) -> bool {
+    let lowered = message.to_ascii_lowercase();
+    lowered.contains("not found") || lowered.contains("404")
+}
+
+fn optional_string(value: String) -> Option<String> {
+    if value.is_empty() {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn object_to_info(object: Object) -> ObjectInfo {
+    let last_modified = object
+        .update_time
+        .as_ref()
+        .and_then(|value| DateTime::<Utc>::from_timestamp(value.seconds(), value.nanos() as u32));
+
+    ObjectInfo {
+        path: object.name,
+        size_bytes: object.size.max(0) as u64,
+        last_modified,
+        etag: optional_string(object.etag),
+        storage_class: optional_string(object.storage_class),
+    }
+}
+
+fn object_to_metadata(object: Object) -> ObjectMetadata {
+    let last_modified = object
+        .update_time
+        .as_ref()
+        .and_then(|value| DateTime::<Utc>::from_timestamp(value.seconds(), value.nanos() as u32));
+
+    ObjectMetadata {
+        path: object.name,
+        size_bytes: object.size.max(0) as u64,
+        last_modified,
+        etag: optional_string(object.etag),
+        storage_class: optional_string(object.storage_class),
+        metadata: object.metadata,
+    }
 }
 
 #[async_trait]
 impl StorageProvider for GcsNativeProvider {
-    /// Upload data from an async stream to the given path.
-    ///
-    /// # Arguments
-    /// * `content_length` - The exact size of the data in bytes.
-    ///   **Always provide this when known.** Without it, the SDK may buffer
-    ///   data in memory to handle the upload. Obtain via: `let length = file.metadata().await?.len();`
     async fn upload(
-        &self, 
-        path: &str, 
+        &self,
+        path: &str,
         mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
-        content_length: Option<u64>,
+        _content_length: Option<u64>,
     ) -> Result<String> {
-        let upload_type = if let Some(len) = content_length {
-            UploadType::Simple(Media::new(path.to_string()))
-        } else {
-            UploadType::Resumable(Media::new(path.to_string()))
-        };
-
-        let request = UploadObjectRequest {
-            bucket: self.bucket.clone(),
-            ..Default::default()
-        };
-
-        // For Simple upload in this crate, if we have a stream, we might need to buffer 
-        // if the library doesn't support AsyncRead in all variants.
-        // To be safe and Zero-Copy, we'll use resumable upload even for small files 
-        // if it helps the library stream better.
-        
-        // Actually, let's use the high-level API if available.
-        // In 1.10.x, upload_object takes (request, data, upload_type).
-        
         let mut buf = Vec::new();
-        if let Some(len) = content_length {
-            // Small known size: buffer is okay if it's small, but we want zero-copy.
-            // If the library doesn't take AsyncRead directly, we'll fallback to 
-            // reading it all, which is what the previous implementation did.
-            data.read_to_end(&mut buf).await
-                .map_err(|e| Error::Provider(format!("gcs native read failed: {}", e)))?;
-            
-            self.client
-                .upload_object(&request, buf, &upload_type)
-                .await
-                .map_err(|e| Error::Provider(format!("gcs native upload failed: {}", e)))?;
-        } else {
-            // Unknown size: MUST use multipart/resumable to be memory efficient.
-            return self.upload_multi_part(path, data, 5).await; // 5MB default parts
-        }
+        data.read_to_end(&mut buf)
+            .await
+            .map_err(|e| Error::Provider(format!("gcs native read failed: {}", e)))?;
+
+        self.client
+            .write_object(self.current_bucket_resource(), path, bytes::Bytes::from(buf))
+            .send_buffered()
+            .await
+            .map_err(|e| Error::Provider(format!("gcs native upload failed: {}", e)))?;
 
         Ok(path.to_string())
     }
 
     async fn upload_multi_part(
-        &self, 
-        path: &str, 
-        mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        &self,
+        path: &str,
+        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
         part_size_mb: u64,
     ) -> Result<String> {
         // High-level granular control for GCS in this crate is best done with 
@@ -150,19 +183,16 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        let request = GetObjectRequest {
-            bucket: self.bucket.clone(),
-            object: path.to_string(),
-            ..Default::default()
-        };
-
         let mut reader = self
             .client
-            .download_object(&request, &google_cloud_storage::http::objects::get::Range::default())
+            .read_object(self.current_bucket_resource(), path)
+            .send()
             .await
             .map_err(|e| Error::Provider(format!("gcs native download failed: {}", e)))?;
 
-        let (tx, rx) = tokio::sync::mpsc::channel::<std::result::Result<bytes::Bytes, std::io::Error>>(1);
+        let (tx, rx) =
+            tokio::sync::mpsc::channel::<std::result::Result<bytes::Bytes, std::io::Error>>(1);
+
         tokio::spawn(async move {
             while let Some(chunk_res) = reader.next().await {
                 match chunk_res {
@@ -172,25 +202,23 @@ impl StorageProvider for GcsNativeProvider {
                         }
                     }
                     Err(e) => {
-                        let _ = tx.send(Err(std::io::Error::new(std::io::ErrorKind::Other, e))).await;
+                        let _ = tx.send(Err(std::io::Error::other(e.to_string()))).await;
                         break;
                     }
                 }
             }
         });
 
-        let stream = tokio_stream::wrappers::ReceiverStream::new(rx);
+        let stream = ReceiverStream::new(rx);
         Ok(Box::new(tokio_util::io::StreamReader::new(stream)))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        let request = DeleteObjectRequest {
-            bucket: self.bucket.clone(),
-            object: path.to_string(),
-            ..Default::default()
-        };
-        self.client
-            .delete_object(&request)
+        self.control_client
+            .delete_object()
+            .set_bucket(self.current_bucket_resource())
+            .set_object(path)
+            .send()
             .await
             .map_err(|e| Error::Provider(format!("gcs native delete failed: {}", e)))?;
 
@@ -198,25 +226,146 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
-        let request = GetObjectRequest {
-            bucket: self.bucket.clone(),
-            object: path.to_string(),
-            ..Default::default()
-        };
-        match self.client.get_object(&request).await {
+        match self
+            .control_client
+            .get_object()
+            .set_bucket(self.current_bucket_resource())
+            .set_object(path)
+            .send()
+            .await
+        {
             Ok(_) => Ok(true),
             Err(e) => {
-                let s = e.to_string();
-                if s.contains("NotFound") || s.contains("404") {
+                let message = e.to_string();
+                if is_not_found(&message) {
                     Ok(false)
                 } else {
-                    Err(Error::Provider(format!("gcs native exists check failed: {}", e)))
+                    Err(Error::Provider(format!(
+                        "gcs native exists check failed: {}",
+                        message
+                    )))
                 }
             }
         }
     }
 
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        let parent = self.current_bucket_resource();
+        let mut page_token = String::new();
+        let mut objects = Vec::new();
+
+        loop {
+            let mut request = self
+                .control_client
+                .list_objects()
+                .set_parent(parent.clone())
+                .set_page_size(1000);
+
+            if let Some(prefix) = prefix {
+                request = request.set_prefix(prefix);
+            }
+
+            if !page_token.is_empty() {
+                request = request.set_page_token(page_token.clone());
+            }
+
+            let response = request
+                .send()
+                .await
+                .map_err(|e| Error::Provider(format!("gcs native list failed: {}", e)))?;
+
+            objects.extend(response.objects.into_iter().map(object_to_info));
+
+            if response.next_page_token.is_empty() {
+                break;
+            }
+            page_token = response.next_page_token;
+        }
+
+        Ok(objects)
+    }
+
+    async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        let object = self
+            .control_client
+            .get_object()
+            .set_bucket(self.current_bucket_resource())
+            .set_object(path)
+            .send()
+            .await
+            .map_err(|e| Error::Provider(format!("gcs native stat failed: {}", e)))?;
+
+        Ok(object_to_metadata(object))
+    }
+
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        let source_bucket = self.bucket_resource(request.source_bucket.as_deref().unwrap_or(&self.bucket));
+        let destination_bucket = self.bucket_resource(
+            request
+                .destination_bucket
+                .as_deref()
+                .unwrap_or(&self.bucket),
+        );
+
+        let mut rewrite_token = String::new();
+
+        loop {
+            let mut operation = self
+                .control_client
+                .rewrite_object()
+                .set_source_bucket(source_bucket.clone())
+                .set_source_object(request.from_path.clone())
+                .set_destination_bucket(destination_bucket.clone())
+                .set_destination_name(request.to_path.clone());
+
+            if let Some(tier) = request.storage_tier.as_ref() {
+                operation = operation.set_destination(
+                    Object::new()
+                        .set_bucket(destination_bucket.clone())
+                        .set_name(request.to_path.clone())
+                        .set_storage_class(gcs_tier_name(tier)),
+                );
+            }
+
+            if !rewrite_token.is_empty() {
+                operation = operation.set_rewrite_token(rewrite_token.clone());
+            }
+
+            let response = operation
+                .send()
+                .await
+                .map_err(|e| Error::Provider(format!("gcs native copy failed: {}", e)))?;
+
+            if response.done {
+                return Ok(());
+            }
+
+            rewrite_token = response.rewrite_token;
+            if rewrite_token.is_empty() {
+                return Err(Error::Provider(
+                    "gcs native copy did not complete and returned no rewrite token".to_string(),
+                ));
+            }
+        }
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        Ok(ProviderCapabilities {
+            class: ProviderClass::GcsNative,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
+            native_tiering: true,
+            restore_supported: false,
+            presign_supported: false,
+            multipart_upload: true,
+        })
+    }
+
     async fn presign_url(&self, _path: &str, _method: &str, _expires_in: u64) -> Result<String> {
-        Err(crate::error::Error::Provider("GCS native presign URL not implemented".to_string()))
+        Err(Error::Provider(
+            "GCS native presign URL is not implemented in storefront-rs yet".to_string(),
+        ))
     }
 }
