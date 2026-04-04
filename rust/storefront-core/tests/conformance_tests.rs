@@ -79,7 +79,7 @@ struct ParsePathExpected {
 }
 
 fn load_fixtures() -> Fixtures {
-    let json = include_str!("../../../spec/conformance_fixtures.json");
+    let json = include_str!("../../storefront-rs/spec/conformance_fixtures.json");
     serde_json::from_str(json).expect("failed to parse conformance fixtures")
 }
 
