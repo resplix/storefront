@@ -9,18 +9,13 @@ use super::StorageProvider;
 pub struct LocalProvider {
     // Configuration to be implemented
 }
-/// Upload data from an async stream to the given path.
-///
-/// # Arguments
-/// * `content_length` - The exact size of the data in bytes.
-///   **Always provide this when known.** Without it, the SDK must buffer
-///   the entire stream in memory to calculate size before uploading,
-///   defeating zero-copy streaming. Obtain via:
-///   ```rust
-///   let length = file.metadata().await?.len();
-///   
-#[async_trait]
-impl StorageProvider for LocalProvider {
+    /// Upload data from an async stream to the given path.
+    ///
+    /// # Arguments
+    /// * `content_length` - The exact size of the data in bytes.
+    ///   **Always provide this when known.** Without it, the SDK may have to buffer
+    ///   data in memory to calculate size before uploading.
+    ///   Obtain via: `let length = file.metadata().await?.len();`
     async fn upload(
         &self, 
         _path: &str, 
