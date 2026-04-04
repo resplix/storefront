@@ -172,7 +172,13 @@ impl Client {
                 )
             }
             Provider::Local => {
-                Box::new(LocalProvider::new())
+                let base_path = config.credentials["base_path"]
+                    .as_str()
+                    .unwrap_or("./storage-dev");
+                Box::new(LocalProvider::with_base_path_and_bucket(
+                    base_path,
+                    &config.bucket,
+                ))
             }
         };
 

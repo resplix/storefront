@@ -1,4 +1,5 @@
 // Example: Multi-provider setup
+use serde_json::json;
 use storefront_rs::{Client, config::{Config, Provider}};
 
 #[tokio::main]
@@ -12,7 +13,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let s3_config = Config::new(Provider::S3, "media-bucket")
         .with_region("us-west-2");
 
-    let local_config = Config::new(Provider::Local, "storage-bucket");
+    let local_config = Config::new(Provider::Local, "storage-bucket")
+        .with_credentials(json!({
+            "base_path": "./storage-dev"
+        }));
 
     // Create clients
     let _r2_client = Client::new(r2_config).await?;

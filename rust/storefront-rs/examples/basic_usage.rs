@@ -1,11 +1,14 @@
 // Example: Basic upload and path generation
 use storefront_rs::{Client, config::{Config, Provider}, Category};
+use serde_json::json;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create configuration
     let config = Config::new(Provider::Local, "storage-bucket")
-        .with_region("us-east-1");
+        .with_credentials(json!({
+            "base_path": "./storage-dev"
+        }));
 
     // Create client
     let client = Client::new(config).await?;
@@ -19,6 +22,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Generated path: {}", path);
     println!("Bucket: {}", client.config().bucket);
+    println!("Local objects will be stored under ./storage-dev/storage-bucket");
 
     Ok(())
 }

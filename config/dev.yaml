@@ -7,7 +7,7 @@ endpoint: ""
 gcs_backend:
 
 credentials:
-  # The current local provider is still a lightweight development stub.
+  # Local storage root; objects are written under {base_path}/{bucket}/...
   base_path: "./storage-dev"
 
 presign_expires_default: 86400 # 24 hours

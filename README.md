@@ -314,6 +314,8 @@ Current Rust lifecycle utility surface:
 - `Client::restore(path)` to trigger a provider-native restore when available
 - `LifecycleService` for `inspect`, `delete`, `transition`, and `restore`
 
+For local development, `Provider::Local` now uses `credentials.base_path` as the filesystem root and stores objects under `{base_path}/{bucket}/...`, which makes lifecycle copy/delete flows easy to exercise without cloud credentials.
+
 Provider-specific notes, backend capability tradeoffs, and source links live in [docs/PROVIDER_CAPABILITIES.md](docs/PROVIDER_CAPABILITIES.md). That document also captures the important distinction between:
 
 - `GCS + GoogleNative` for native storage classes and retention/hold features

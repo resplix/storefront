@@ -1,84 +1,272 @@
 //! Local filesystem provider for development and testing.
 
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+
 use async_trait::async_trait;
-// use std::io::Read;
+use chrono::{DateTime, Utc};
+use tokio::fs;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
 use crate::error::Result;
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 
 /// Local filesystem storage provider.
 pub struct LocalProvider {
-    // Configuration to be implemented
+    root: PathBuf,
 }
+
 impl LocalProvider {
     pub fn new() -> Self {
-        Self {}
+        Self::with_base_path_and_bucket("./storage-dev", "default")
+    }
+
+    pub fn with_base_path_and_bucket(
+        base_path: impl Into<PathBuf>,
+        bucket: impl AsRef<str>,
+    ) -> Self {
+        Self {
+            root: base_path.into().join(bucket.as_ref()),
+        }
+    }
+
+    fn validate_relative_path(value: &str, label: &str) -> Result<()> {
+        let path = Path::new(value);
+        if path.as_os_str().is_empty() {
+            return Err(crate::error::Error::InvalidInput(format!(
+                "{} cannot be empty",
+                label
+            )));
+        }
+
+        for component in path.components() {
+            match component {
+                Component::Normal(_) | Component::CurDir => {}
+                Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                    return Err(crate::error::Error::InvalidInput(format!(
+                        "{} must stay within the configured local storage root",
+                        label
+                    )))
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn resolve_root(&self, bucket: Option<&str>) -> Result<PathBuf> {
+        match bucket {
+            Some(bucket_name) => {
+                Self::validate_relative_path(bucket_name, "bucket")?;
+                let parent = self.root.parent().ok_or_else(|| {
+                    crate::error::Error::Internal(
+                        "local provider root does not have a parent directory".to_string(),
+                    )
+                })?;
+                Ok(parent.join(bucket_name))
+            }
+            None => Ok(self.root.clone()),
+        }
+    }
+
+    fn resolve_path(&self, bucket: Option<&str>, object_path: &str) -> Result<PathBuf> {
+        Self::validate_relative_path(object_path, "path")?;
+        Ok(self.resolve_root(bucket)?.join(object_path))
+    }
+
+    fn relative_key(&self, full_path: &Path) -> Result<String> {
+        let relative = full_path.strip_prefix(&self.root).map_err(|_| {
+            crate::error::Error::Internal(format!(
+                "path {} is outside the configured local storage root",
+                full_path.display()
+            ))
+        })?;
+
+        Ok(relative
+            .components()
+            .filter_map(|component| match component {
+                Component::Normal(value) => Some(value.to_string_lossy().to_string()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("/"))
+    }
+
+    fn metadata_to_datetime(metadata: &std::fs::Metadata) -> Option<DateTime<Utc>> {
+        let modified = metadata.modified().ok()?;
+        Some(DateTime::<Utc>::from(modified))
+    }
+
+    async fn ensure_parent_directory(path: &Path) -> Result<()> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).await?;
+        }
+        Ok(())
+    }
+
+    async fn collect_files(
+        &self,
+        directory: PathBuf,
+        files: &mut Vec<ObjectInfo>,
+        prefix: Option<&str>,
+    ) -> Result<()> {
+        let mut entries = match fs::read_dir(&directory).await {
+            Ok(entries) => entries,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(err) => return Err(err.into()),
+        };
+
+        while let Some(entry) = entries.next_entry().await? {
+            let path = entry.path();
+            let metadata = entry.metadata().await?;
+
+            if metadata.is_dir() {
+                Box::pin(self.collect_files(path, files, prefix)).await?;
+                continue;
+            }
+
+            if !metadata.is_file() {
+                continue;
+            }
+
+            let key = self.relative_key(&path)?;
+            if let Some(prefix) = prefix {
+                if !key.starts_with(prefix) {
+                    continue;
+                }
+            }
+
+            files.push(ObjectInfo {
+                path: key,
+                size_bytes: metadata.len(),
+                last_modified: Self::metadata_to_datetime(&metadata),
+                etag: None,
+                storage_class: Some("local".to_string()),
+            });
+        }
+
+        Ok(())
     }
 }
 
 #[async_trait]
 impl StorageProvider for LocalProvider {
     async fn upload(
-        &self, 
-        path: &str, 
-        _data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        &self,
+        path: &str,
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
-        // TODO: Implement local file write
-        Ok(format!("local://{}", path))
+        let full_path = self.resolve_path(None, path)?;
+        Self::ensure_parent_directory(&full_path).await?;
+
+        let mut file = fs::File::create(&full_path).await?;
+        let mut buffer = [0_u8; 64 * 1024];
+
+        loop {
+            let bytes_read = data.read(&mut buffer).await?;
+            if bytes_read == 0 {
+                break;
+            }
+            file.write_all(&buffer[..bytes_read]).await?;
+        }
+
+        file.flush().await?;
+        Ok(path.to_string())
     }
 
     async fn upload_multi_part(
-        &self, 
-        path: &str, 
-        _data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        &self,
+        path: &str,
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
         _part_size_mb: u64,
     ) -> Result<String> {
-        // TODO: Implement local multi-part
-        Ok(format!("local://{}", path))
+        self.upload(path, data, None).await
     }
 
-    async fn download(&self, _path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        // TODO: Implement local file read
-        Ok(Box::new(tokio::io::empty()))
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
+        let full_path = self.resolve_path(None, path)?;
+        let file = fs::File::open(&full_path).await.map_err(|err| {
+            if err.kind() == std::io::ErrorKind::NotFound {
+                crate::error::Error::NotFound(format!("local object not found: {}", path))
+            } else {
+                err.into()
+            }
+        })?;
+
+        Ok(Box::new(file))
     }
 
-    async fn delete(&self, _path: &str) -> Result<()> {
-        Ok(())
+    async fn delete(&self, path: &str) -> Result<()> {
+        let full_path = self.resolve_path(None, path)?;
+        match fs::remove_file(&full_path).await {
+            Ok(_) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(
+                crate::error::Error::NotFound(format!("local object not found: {}", path)),
+            ),
+            Err(err) => Err(err.into()),
+        }
     }
 
-    async fn exists(&self, _path: &str) -> Result<bool> {
-        Ok(false)
+    async fn exists(&self, path: &str) -> Result<bool> {
+        let full_path = self.resolve_path(None, path)?;
+        match fs::metadata(full_path).await {
+            Ok(metadata) => Ok(metadata.is_file()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(err) => Err(err.into()),
+        }
     }
 
-    async fn list(&self, _prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
-        Ok(Vec::new())
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        let mut files = Vec::new();
+        self.collect_files(self.root.clone(), &mut files, prefix).await?;
+        files.sort_by(|left, right| left.path.cmp(&right.path));
+        Ok(files)
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
-        Err(crate::error::Error::NotFound(format!(
-            "local provider metadata is not implemented for {}",
-            path
-        )))
+        let full_path = self.resolve_path(None, path)?;
+        let metadata = fs::metadata(&full_path).await.map_err(|err| {
+            if err.kind() == std::io::ErrorKind::NotFound {
+                crate::error::Error::NotFound(format!("local object not found: {}", path))
+            } else {
+                err.into()
+            }
+        })?;
+
+        Ok(ObjectMetadata {
+            path: path.to_string(),
+            size_bytes: metadata.len(),
+            last_modified: Self::metadata_to_datetime(&metadata),
+            etag: None,
+            storage_class: Some("local".to_string()),
+            metadata: HashMap::new(),
+        })
     }
 
-    async fn copy(&self, _request: CopyRequest) -> Result<()> {
-        Err(crate::error::Error::Provider(
-            "local provider copy is not implemented".to_string(),
-        ))
+    async fn copy(&self, request: CopyRequest) -> Result<()> {
+        let source_path = self.resolve_path(request.source_bucket.as_deref(), &request.from_path)?;
+        let destination_path =
+            self.resolve_path(request.destination_bucket.as_deref(), &request.to_path)?;
+
+        Self::ensure_parent_directory(&destination_path).await?;
+        fs::copy(source_path, destination_path).await?;
+        Ok(())
     }
 
     async fn capabilities(&self) -> Result<ProviderCapabilities> {
         Ok(ProviderCapabilities {
             class: ProviderClass::Local,
-            list_supported: false,
-            stat_supported: false,
-            copy_supported: false,
-            delete_supported: false,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
             native_tiering: false,
             restore_supported: false,
             presign_supported: false,
-            multipart_upload: false,
+            multipart_upload: true,
         })
     }
 
@@ -88,6 +276,9 @@ impl StorageProvider for LocalProvider {
         _method: &str,
         _expires_in: u64,
     ) -> Result<String> {
-        Ok(format!("local://{}", path))
+        Err(crate::error::Error::Provider(format!(
+            "local provider does not support presigned urls for {}",
+            path
+        )))
     }
 }

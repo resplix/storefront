@@ -59,7 +59,7 @@ In the current Rust lifecycle utility:
 | MinIO | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative because lifecycle/restore support depends on deployment wiring. |
 | Backblaze B2 (S3 API) | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Requires the account's S3 endpoint; lifecycle remains managed in Storefront. |
 | GCS native SDK | `GcsNative` | yes | yes | yes | yes | yes | no | no | yes | Native storage classes and metadata surface. No presign helper exposed in `storefront-rs` yet. |
-| Local | `Local` | no | no | no | no | no | no | no | no | Development stub only right now. |
+| Local | `Local` | yes | yes | yes | yes | no | no | no | yes | Filesystem-backed development provider rooted at `credentials.base_path/{bucket}`. |
 
 ## Why GCS Stays Split
 
