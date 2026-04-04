@@ -310,6 +310,13 @@ Current Rust lifecycle utility surface:
 - `Client::capabilities()` to understand what a provider can do
 - `LifecycleService` for `inspect`, `delete`, `transition`, and `restore`
 
+Provider-specific notes, backend capability tradeoffs, and source links live in [docs/PROVIDER_CAPABILITIES.md](docs/PROVIDER_CAPABILITIES.md). That document also captures the important distinction between:
+
+- `GCS + GoogleNative` for native storage classes and retention/hold features
+- `GCS + S3/HMAC` for interoperability and simpler S3-style wiring
+
+As of April 5, 2026, the Rust capability matrix is intentionally honest about the current Storefront backends, not just what the cloud vendor could theoretically do. For example, Cloudflare R2 now documents `STANDARD` and `STANDARD_IA`, but Storefront still treats R2 tier transitions as managed copy/delete work until native R2 tiering is wired through the provider surface.
+
 ```rust
 use storefront::{
     Client, Config, LifecycleService, RestoreRequest, StorageTier, TierRouting,
