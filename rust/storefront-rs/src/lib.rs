@@ -8,6 +8,7 @@ pub mod config;
 pub mod error;
 pub mod lifecycle;
 pub mod path;
+pub mod pipeline;
 pub mod presign;
 pub mod provider;
 
@@ -19,6 +20,11 @@ pub use lifecycle::{
     RestoreStatus, StorageTier, TierRouting, TransitionRequest,
 };
 pub use path::{Category, DefaultResolver, PathResolver};
+pub use pipeline::{
+    broadcast, BroadcastChunk, BroadcastConfig, BroadcastEvent, BroadcastMode, BroadcastReport,
+    BroadcastTarget, BroadcastTargetReport, BroadcastTargetState, MultipartPart,
+    MultipartSink, MultipartUploadId,
+};
 pub use presign::PresignedUrl;
 pub use provider::{ProviderCapabilities, ProviderClass};
 
