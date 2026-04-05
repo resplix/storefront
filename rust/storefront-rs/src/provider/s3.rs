@@ -461,7 +461,7 @@ impl MultipartSink for S3Provider {
         part_number: u32,
         data: Arc<[u8]>,
     ) -> Result<MultipartPart> {
-        let body = ByteStream::from(Bytes::from(data));
+        let body = ByteStream::from(Bytes::copy_from_slice(&data));
 
         let upload_part_res = self.client
             .upload_part()
