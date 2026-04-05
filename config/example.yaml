@@ -1,7 +1,7 @@
 # Storefront Configuration Example
 
 # Storage provider:
-# s3, r2, gcs, digitalocean_spaces, wasabi, minio, backblaze_b2, local
+# s3, r2, gcs, azure, digitalocean_spaces, wasabi, minio, backblaze_b2, local
 provider: "s3"
 
 # Bucket name
@@ -12,6 +12,7 @@ region: "us-east-1"
 
 # Provider-specific endpoint (optional)
 # Required for MinIO and Backblaze B2 S3 API.
+# Optional for Azure when you want to override the default blob endpoint.
 endpoint: ""
 
 # GCS backend selection:
@@ -39,6 +40,10 @@ credentials:
   # GCS native example (set gcs_backend: "googlenative"):
   # credentials_file: "/path/to/service-account.json"
   # project_id: "your-gcp-project"
+
+  # Azure Blob example:
+  # account_name: "your-storage-account"
+  # Authentication comes from DefaultAzureCredential / Azure CLI / managed identity
 
   # Backblaze B2 example:
   # access_key: "your-key-id"
@@ -92,6 +97,13 @@ logging:
 # credentials:
 #   credentials_file: "/path/to/service-account.json"
 #   project_id: "your-gcp-project"
+#
+# Azure Blob:
+# provider: "azure"
+# bucket: "media-container"
+# credentials:
+#   account_name: "your-storage-account"
+# # Authentication is resolved via DefaultAzureCredential
 #
 # DigitalOcean Spaces:
 # provider: "digitalocean_spaces"
