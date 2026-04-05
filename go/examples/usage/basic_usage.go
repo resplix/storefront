@@ -11,7 +11,9 @@ import (
 func main() {
 	// Create configuration
 	config := storage.NewConfig(storage.ProviderLocal, "storage-bucket").
-		WithRegion("us-east-1")
+		WithCredentials(map[string]interface{}{
+			"base_path": "./storage-dev",
+		})
 
 	// Create client
 	client, err := storage.NewClient(context.Background(), config)
@@ -27,4 +29,5 @@ func main() {
 
 	fmt.Printf("Generated path: %s\n", path)
 	fmt.Printf("Bucket: %s\n", client.Config().Bucket)
+	fmt.Println("Local objects will be written under ./storage-dev/storage-bucket")
 }
