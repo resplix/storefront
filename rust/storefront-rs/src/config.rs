@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub enum Provider {
     R2,
     GCS,
+    Azure,
     S3,
     #[serde(rename = "digitalocean_spaces", alias = "digital_ocean_spaces", alias = "digitalocean-spaces", alias = "spaces")]
     DigitalOceanSpaces,
@@ -24,6 +25,7 @@ impl AsRef<str> for Provider {
             //match string and object in the enum
             Provider::R2 => "r2",
             Provider::GCS => "gcs",
+            Provider::Azure => "azure",
             Provider::S3 => "s3",
             Provider::DigitalOceanSpaces => "digitalocean_spaces",
             Provider::Wasabi => "wasabi",
@@ -55,6 +57,7 @@ pub struct Config {
     // it is a json object with provider-specific fields
     // for R2: { "account_id": "...", "access_key": "...", "secret_key": "..." }
     // for GCS: { "access_key": "...", "secret_key": "..." } or { "credentials_file": "...", "project_id": "..." }
+    // for Azure: { "account_name": "..." } with DefaultAzureCredential / managed identity auth
     // for S3/Spaces/Wasabi/MinIO/B2: { "access_key": "...", "secret_key": "..." }
     // for Local: { "access_key": "...", "secret_key": "..." }
     #[serde(default)]
