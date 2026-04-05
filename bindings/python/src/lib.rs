@@ -117,6 +117,7 @@ impl PyClient {
             "wasabi" => storefront_rs::config::Provider::Wasabi,
             "b2" => storefront_rs::config::Provider::B2,
             "digitalocean" | "digitalocean_spaces" | "do" => storefront_rs::config::Provider::DigitalOcean,
+            "azure" => storefront_rs::config::Provider::Azure,
             "local" => storefront_rs::config::Provider::Local,
             other => {
                 return Err(to_py_value_error(format!(
