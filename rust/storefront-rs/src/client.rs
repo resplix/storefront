@@ -6,9 +6,9 @@ use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::presign::PresignedUrl;
 use crate::provider::{
-    B2Provider, GCSProvider, GcsNativeProvider, GcsNativeProviderOptions, LocalProvider,
-    MinioProvider, ProviderCapabilities, R2Provider, S3Provider, S3ProviderOptions,
-    SpacesProvider, StorageProvider, WasabiProvider,
+    AzureProvider, AzureProviderOptions, B2Provider, GCSProvider, GcsNativeProvider,
+    GcsNativeProviderOptions, LocalProvider, MinioProvider, ProviderCapabilities, R2Provider,
+    S3Provider, S3ProviderOptions, SpacesProvider, StorageProvider, WasabiProvider,
 };
 use tokio::io::AsyncRead;
 use std::sync::Arc;
@@ -117,6 +117,19 @@ impl Client {
                 } else {
                     Box::new(GCSProvider::new(&config.bucket, &access_key, &secret_key).await?)
                 }
+            }
+            Provider::Azure => {
+                let account_name = config.credentials["account_name"]
+                    .as_str()
+                    .map(|value| value.to_string());
+                Box::new(
+                    AzureProvider::new(AzureProviderOptions {
+                        container: config.bucket.clone(),
+                        account_name,
+                        endpoint: config.endpoint.clone(),
+                    })
+                    .await?,
+                )
             }
             Provider::DigitalOceanSpaces => {
                 Box::new(
