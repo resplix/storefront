@@ -6,10 +6,15 @@ import "fmt"
 type Provider string
 
 const (
-	ProviderR2    Provider = "r2"
-	ProviderGCS   Provider = "gcs"
-	ProviderS3    Provider = "s3"
-	ProviderLocal Provider = "local"
+	ProviderR2                Provider = "r2"
+	ProviderGCS               Provider = "gcs"
+	ProviderS3                Provider = "s3"
+	ProviderAzure             Provider = "azure"
+	ProviderDigitalOceanSpaces Provider = "digitalocean_spaces"
+	ProviderWasabi            Provider = "wasabi"
+	ProviderMinio             Provider = "minio"
+	ProviderBackblazeB2       Provider = "backblaze_b2"
+	ProviderLocal             Provider = "local"
 )
 
 // Config holds client configuration
