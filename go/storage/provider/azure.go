@@ -297,17 +297,31 @@ func (p *AzureProvider) List(ctx context.Context, prefix string) ([]ObjectInfo, 
 		}
 
 		segment := reflectedField(page, "Segment")
+		if !segment.IsValid() {
+			continue
+		}
+
 		items := reflectedField(segment.Interface(), "BlobItems")
 		for i := 0; items.IsValid() && i < items.Len(); i++ {
 			item := items.Index(i)
 			properties := reflectedField(item.Interface(), "Properties")
+			sizeBytes := uint64(0)
+			lastModified := (*time.Time)(nil)
+			etag := ""
+			storageClass := ""
+			if properties.IsValid() {
+				sizeBytes = reflectedUint64(reflectedField(properties.Interface(), "ContentLength"))
+				lastModified = reflectedTime(reflectedField(properties.Interface(), "LastModified"))
+				etag = reflectedString(reflectedField(properties.Interface(), "ETag"))
+				storageClass = reflectedString(reflectedField(properties.Interface(), "AccessTier"))
+			}
 
 			objects = append(objects, ObjectInfo{
 				Path:         reflectedString(reflectedField(item.Interface(), "Name")),
-				SizeBytes:    reflectedUint64(reflectedField(properties.Interface(), "ContentLength")),
-				LastModified: reflectedTime(reflectedField(properties.Interface(), "LastModified")),
-				ETag:         reflectedString(reflectedField(properties.Interface(), "ETag")),
-				StorageClass: reflectedString(reflectedField(properties.Interface(), "AccessTier")),
+				SizeBytes:    sizeBytes,
+				LastModified: lastModified,
+				ETag:         etag,
+				StorageClass: storageClass,
 			})
 		}
 	}
