@@ -9,6 +9,7 @@ use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::types::StorageClass;
 use aws_sdk_s3::types::{GlacierJobParameters, RestoreRequest as AwsRestoreRequest, Tier};
 use chrono::{DateTime, Utc};
+use std::sync::Arc;
 use tokio_util::io::ReaderStream;
 
 use std::time::Duration;
@@ -19,8 +20,10 @@ use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 use anyhow::Context;
 use aws_sdk_s3::types::{CompletedPart, CompletedMultipartUpload};
 use aws_sdk_s3::primitives::ByteStream;
-use bytes::BytesMut;
+use bytes::{Bytes, BytesMut};
 use tokio::io::AsyncReadExt;
+
+use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 
 /// Config for S3-compatible provider.
 pub struct S3Provider {
@@ -429,6 +432,119 @@ impl StorageProvider for S3Provider {
         };
 
         Ok(signed_url)
+    }
+}
+
+#[async_trait]
+impl MultipartSink for S3Provider {
+    async fn begin(&self, path: &str) -> Result<MultipartUploadId> {
+        let multipart_res = self.client
+            .create_multipart_upload()
+            .bucket(&self.bucket)
+            .key(path)
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("multipart begin failed: {}", err)))?;
+
+        let upload_id = multipart_res.upload_id().context("No upload ID")
+            .map_err(|e| Error::Provider(e.to_string()))?;
+
+        Ok(MultipartUploadId {
+            upload_id: upload_id.to_string(),
+            path: path.to_string(),
+        })
+    }
+
+    async fn upload_part(
+        &self,
+        upload_id: &MultipartUploadId,
+        part_number: u32,
+        data: Arc<[u8]>,
+    ) -> Result<MultipartPart> {
+        let body = ByteStream::from(Bytes::from(data));
+
+        let upload_part_res = self.client
+            .upload_part()
+            .bucket(&self.bucket)
+            .key(&upload_id.path)
+            .upload_id(&upload_id.upload_id)
+            .part_number(part_number as i32)
+            .body(body)
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("multipart upload part failed: {}", err)))?;
+
+        Ok(MultipartPart {
+            part_number,
+            etag: upload_part_res.e_tag().map(|value| value.to_string()),
+        })
+    }
+
+    async fn commit(
+        &self,
+        upload_id: &MultipartUploadId,
+        parts: Vec<MultipartPart>,
+    ) -> Result<()> {
+        if parts.is_empty() {
+            self.client
+                .abort_multipart_upload()
+                .bucket(&self.bucket)
+                .key(&upload_id.path)
+                .upload_id(&upload_id.upload_id)
+                .send()
+                .await
+                .map_err(|err| Error::Provider(format!("multipart abort failed: {}", err)))?;
+
+            self.client
+                .put_object()
+                .bucket(&self.bucket)
+                .key(&upload_id.path)
+                .body(ByteStream::from(Bytes::new()))
+                .send()
+                .await
+                .map_err(|err| Error::Provider(format!("empty object upload failed: {}", err)))?;
+
+            return Ok(());
+        }
+
+        let completed_parts: Vec<CompletedPart> = parts
+            .into_iter()
+            .map(|part| {
+                CompletedPart::builder()
+                    .e_tag(part.etag.unwrap_or_default())
+                    .part_number(part.part_number as i32)
+                    .build()
+            })
+            .collect();
+
+        self.client
+            .complete_multipart_upload()
+            .bucket(&self.bucket)
+            .key(&upload_id.path)
+            .upload_id(&upload_id.upload_id)
+            .multipart_upload(
+                CompletedMultipartUpload::builder()
+                    .set_parts(Some(completed_parts))
+                    .build(),
+            )
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("multipart commit failed: {}", err)))?;
+
+        Ok(())
+    }
+
+    async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()> {
+        self.client
+            .abort_multipart_upload()
+            .bucket(&self.bucket)
+            .key(&upload_id.path)
+            .upload_id(&upload_id.upload_id)
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("multipart abort failed: {}", err)))?;
+
+        Ok(())
     }
 }
 
