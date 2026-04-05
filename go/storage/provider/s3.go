@@ -1,8 +1,9 @@
-package provider
+﻿package provider
 
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithy "github.com/aws/smithy-go"
 )
 
 // S3Provider implements Amazon S3 storage; endpoint optional for S3-compatible providers.
@@ -48,7 +51,9 @@ func NewS3Provider(cfg S3Config) (*S3Provider, error) {
 	}
 
 	if cfg.AccessKey != "" && cfg.SecretKey != "" {
-		loadOptions = append(loadOptions, config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, "")))
+		loadOptions = append(loadOptions, config.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
+		))
 	}
 
 	awsCfg, err := config.LoadDefaultConfig(context.Background(), loadOptions...)
@@ -68,8 +73,8 @@ func NewS3Provider(cfg S3Config) (*S3Provider, error) {
 	clientOptions := func(o *s3.Options) {
 		if cfg.Endpoint != "" {
 			o.BaseEndpoint = aws.String(cfg.Endpoint)
-			o.UsePathStyle = cfg.UsePathStyle
 		}
+		o.UsePathStyle = cfg.UsePathStyle
 	}
 
 	instance.client = s3.NewFromConfig(awsCfg, clientOptions)
@@ -78,6 +83,73 @@ func NewS3Provider(cfg S3Config) (*S3Provider, error) {
 
 func normalizePath(path string) string {
 	return strings.TrimPrefix(path, "/")
+}
+
+func optionalString(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func optionalTime(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
+}
+
+func tierToStorageClass(tier StorageTier) types.StorageClass {
+	switch tier {
+	case StorageTierHot:
+		return types.StorageClass("STANDARD")
+	case StorageTierWarm:
+		return types.StorageClass("STANDARD_IA")
+	case StorageTierCold:
+		return types.StorageClass("GLACIER_IR")
+	case StorageTierArchive:
+		return types.StorageClass("DEEP_ARCHIVE")
+	default:
+		return types.StorageClass("STANDARD")
+	}
+}
+
+func parseRestoreStatus(value string) *RestoreStatus {
+	switch {
+	case strings.Contains(value, `ongoing-request="true"`):
+		return &RestoreStatus{
+			State:   RestoreStatePending,
+			Message: "archive restore is in progress",
+		}
+	case strings.Contains(value, `ongoing-request="false"`):
+		return &RestoreStatus{
+			State:   RestoreStateReady,
+			Message: "archived object already has a restored copy available",
+		}
+	default:
+		return &RestoreStatus{
+			State:   RestoreStatePending,
+			Message: fmt.Sprintf("restore status reported by provider: %s", value),
+		}
+	}
+}
+
+func isNotFoundError(err error) bool {
+	if err == nil {
+		return false
+	}
+
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) {
+		switch apiErr.ErrorCode() {
+		case "NoSuchKey", "NotFound", "404":
+			return true
+		}
+	}
+
+	return strings.Contains(strings.ToLower(err.Error()), "not found") ||
+		strings.Contains(err.Error(), "404")
 }
 
 // Upload stores data in S3.
@@ -140,12 +212,156 @@ func (p *S3Provider) Exists(ctx context.Context, path string) (bool, error) {
 		Key:    aws.String(path),
 	})
 	if err != nil {
-		if isNotFoundError(err, nil) {
+		if isNotFoundError(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("failed to check existence on s3: %w", err)
 	}
 	return true, nil
+}
+
+// List returns objects for lifecycle and inventory operations.
+func (p *S3Provider) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	input := &s3.ListObjectsV2Input{
+		Bucket: aws.String(p.bucket),
+	}
+	if prefix != "" {
+		input.Prefix = aws.String(normalizePath(prefix))
+	}
+
+	paginator := s3.NewListObjectsV2Paginator(p.client, input)
+	objects := make([]ObjectInfo, 0)
+
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to list objects: %w", err)
+		}
+
+		for _, object := range page.Contents {
+			objects = append(objects, ObjectInfo{
+				Path:         optionalString(object.Key),
+				SizeBytes:    uint64(aws.ToInt64(object.Size)),
+				LastModified: optionalTime(object.LastModified),
+				ETag:         optionalString(object.ETag),
+				StorageClass: string(object.StorageClass),
+			})
+		}
+	}
+
+	return objects, nil
+}
+
+// Stat returns detailed object metadata.
+func (p *S3Provider) Stat(ctx context.Context, path string) (*ObjectMetadata, error) {
+	path = normalizePath(path)
+	result, err := p.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(p.bucket),
+		Key:    aws.String(path),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to stat s3 object: %w", err)
+	}
+
+	metadata := make(map[string]string, len(result.Metadata))
+	for k, v := range result.Metadata {
+		metadata[k] = v
+	}
+
+	return &ObjectMetadata{
+		Path:         path,
+		SizeBytes:    uint64(aws.ToInt64(result.ContentLength)),
+		LastModified: optionalTime(result.LastModified),
+		ETag:         optionalString(result.ETag),
+		StorageClass: string(result.StorageClass),
+		Metadata:     metadata,
+	}, nil
+}
+
+// Copy copies an object, optionally across buckets or into another storage tier.
+func (p *S3Provider) Copy(ctx context.Context, request CopyRequest) error {
+	sourceBucket := p.bucket
+	if request.SourceBucket != "" {
+		sourceBucket = request.SourceBucket
+	}
+
+	destinationBucket := p.bucket
+	if request.DestinationBucket != "" {
+		destinationBucket = request.DestinationBucket
+	}
+
+	input := &s3.CopyObjectInput{
+		Bucket:     aws.String(destinationBucket),
+		CopySource: aws.String(fmt.Sprintf("%s/%s", sourceBucket, normalizePath(request.FromPath))),
+		Key:        aws.String(normalizePath(request.ToPath)),
+	}
+
+	if request.StorageTier != "" {
+		input.StorageClass = tierToStorageClass(request.StorageTier)
+	}
+
+	_, err := p.client.CopyObject(ctx, input)
+	if err != nil {
+		return fmt.Errorf("failed to copy object in s3: %w", err)
+	}
+
+	return nil
+}
+
+// Capabilities reports the provider lifecycle surface.
+func (p *S3Provider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
+	return ProviderCapabilities{
+		Class:            ProviderClassS3Compatible,
+		ListSupported:    true,
+		StatSupported:    true,
+		CopySupported:    true,
+		DeleteSupported:  true,
+		NativeTiering:    true,
+		RestoreSupported: true,
+		PresignSupported: true,
+		MultipartUpload:  true,
+	}, nil
+}
+
+// Restore triggers or inspects a native restore flow.
+func (p *S3Provider) Restore(ctx context.Context, path string) (*RestoreStatus, error) {
+	path = normalizePath(path)
+	head, err := p.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(p.bucket),
+		Key:    aws.String(path),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to inspect restore status: %w", err)
+	}
+
+	if value := optionalString(head.Restore); value != "" {
+		return parseRestoreStatus(value), nil
+	}
+
+	_, err = p.client.RestoreObject(ctx, &s3.RestoreObjectInput{
+		Bucket: aws.String(p.bucket),
+		Key:    aws.String(path),
+		RestoreRequest: &types.RestoreRequest{
+			Days: aws.Int32(7),
+			GlacierJobParameters: &types.GlacierJobParameters{
+				Tier: types.TierStandard,
+			},
+		},
+	})
+	if err != nil {
+		if strings.Contains(err.Error(), "ObjectAlreadyInActiveTierError") {
+			return &RestoreStatus{
+				State:   RestoreStateReady,
+				Message: "object is already available in an active tier",
+			}, nil
+		}
+		return nil, fmt.Errorf("failed to restore object: %w", err)
+	}
+
+	return &RestoreStatus{
+		State:   RestoreStatePending,
+		Message: "archive restore requested from the provider",
+	}, nil
 }
 
 // PresignURL generates a presigned URL for S3.
@@ -158,11 +374,26 @@ func (p *S3Provider) PresignURL(ctx context.Context, path, method string, expire
 
 	switch strings.ToUpper(method) {
 	case "GET":
-		req, err = presignClient.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(p.bucket), Key: aws.String(path)}, func(opts *s3.PresignOptions) { opts.Expires = expires })
+		req, err = presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+			Bucket: aws.String(p.bucket),
+			Key:    aws.String(path),
+		}, func(opts *s3.PresignOptions) {
+			opts.Expires = expires
+		})
 	case "PUT":
-		req, err = presignClient.PresignPutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(p.bucket), Key: aws.String(path)}, func(opts *s3.PresignOptions) { opts.Expires = expires })
+		req, err = presignClient.PresignPutObject(ctx, &s3.PutObjectInput{
+			Bucket: aws.String(p.bucket),
+			Key:    aws.String(path),
+		}, func(opts *s3.PresignOptions) {
+			opts.Expires = expires
+		})
 	case "DELETE":
-		req, err = presignClient.PresignDeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(p.bucket), Key: aws.String(path)}, func(opts *s3.PresignOptions) { opts.Expires = expires })
+		req, err = presignClient.PresignDeleteObject(ctx, &s3.DeleteObjectInput{
+			Bucket: aws.String(p.bucket),
+			Key:    aws.String(path),
+		}, func(opts *s3.PresignOptions) {
+			opts.Expires = expires
+		})
 	default:
 		return nil, fmt.Errorf("unsupported method: %s", method)
 	}
@@ -171,5 +402,9 @@ func (p *S3Provider) PresignURL(ctx context.Context, path, method string, expire
 		return nil, fmt.Errorf("failed to generate presigned URL: %w", err)
 	}
 
-	return &PresignedURL{URL: req.URL, Method: method, ExpiresAt: time.Now().Add(expires)}, nil
+	return &PresignedURL{
+		URL:       req.URL,
+		Method:    strings.ToUpper(method),
+		ExpiresAt: time.Now().Add(expires),
+	}, nil
 }
