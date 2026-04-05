@@ -4,15 +4,26 @@ package main
 import (
 	"context"
 	"fmt"
+
 	"github.com/Resplix/storefront/go/storage/provider"
 )
 
 func main() {
 	// Initialize different providers
-	// r2,_ := provider.NewR2Provider("media-bucket", "https://r2.example.com")
-	gcs, _ := provider.NewGCSProvider(context.Background(), provider.GCSConfig{
+	r2, _ := provider.NewR2Provider(provider.R2Config{
+		Bucket:    "media-bucket",
+		AccountID: "account-id",
+		AccessKey: "access-key",
+		SecretKey: "secret-key",
+	})
+	gcsInterop, _ := provider.NewGCSProvider(provider.GCSConfig{
 		BucketName: "media-bucket",
-		ProjectID:  "my-project",
+		AccessKey:  "hmac-access-key",
+		SecretKey:  "hmac-secret-key",
+	})
+	gcsNative, _ := provider.NewGCSNativeProvider(context.Background(), provider.GCSNativeConfig{
+		BucketName:      "media-bucket",
+		CredentialsFile: "/path/to/service-account.json",
 	})
 	s3, err := provider.NewS3Provider(provider.S3Config{
 		Bucket:    "media-bucket",
@@ -25,13 +36,22 @@ func main() {
 		fmt.Println("Error initializing S3 provider:", err)
 		return
 	}
-	local := provider.NewLocalProvider("/tmp/storage")
+	spaces, _ := provider.NewSpacesProvider("media-bucket", "nyc3", "access-key", "secret-key", "")
+	wasabi, _ := provider.NewWasabiProvider("media-bucket", "us-east-1", "access-key", "secret-key", "")
+	minio, _ := provider.NewMinioProvider("media-bucket", "us-east-1", "access-key", "secret-key", "http://127.0.0.1:9000")
+	b2, _ := provider.NewB2Provider("media-bucket", "us-west-004", "key-id", "application-key", "https://s3.us-west-004.backblazeb2.com")
+	local := provider.NewLocalProvider("./storage-dev", "media-bucket")
 
 	fmt.Println("Available providers:")
-	//fmt.Printf("R2:    %v\n", r2)
-	fmt.Printf("GCS:   %v\n", gcs)
-	fmt.Printf("S3:    %v\n", s3)
-	fmt.Printf("Local: %v\n", local)
+	fmt.Printf("R2:           %v\n", r2)
+	fmt.Printf("GCS Interop:  %v\n", gcsInterop)
+	fmt.Printf("GCS Native:   %v\n", gcsNative)
+	fmt.Printf("S3:           %v\n", s3)
+	fmt.Printf("Spaces:       %v\n", spaces)
+	fmt.Printf("Wasabi:       %v\n", wasabi)
+	fmt.Printf("MinIO:        %v\n", minio)
+	fmt.Printf("Backblaze B2: %v\n", b2)
+	fmt.Printf("Local:        %v\n", local)
 
 	// In production, routing logic would select the appropriate provider
 	// based on configuration or request headers
