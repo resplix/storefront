@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use azure_core::http::RequestContent;
-use azure_identity::DefaultAzureCredentialBuilder;
+use azure_identity::DefaultAzureCredential;
 use azure_storage_blob::{
     BlobClient, BlobClientOptions, BlobContainerClient, BlobContainerClientOptions,
 };
@@ -30,7 +30,7 @@ pub struct AzureProviderOptions {
 pub struct AzureProvider {
     endpoint: String,
     container: String,
-    credential: Arc<azure_identity::DefaultAzureCredential>,
+    credential: Arc<DefaultAzureCredential>,
 }
 
 impl AzureProvider {
@@ -45,9 +45,7 @@ impl AzureProvider {
             }
         };
 
-        let credential = DefaultAzureCredentialBuilder::new()
-            .build()
-            .map_err(|err| Error::Provider(format!("azure credential init failed: {}", err)))?;
+        let credential = Arc::new(DefaultAzureCredential::default());
 
         Ok(Self {
             endpoint,
@@ -70,7 +68,7 @@ impl AzureProvider {
     fn container_client(&self, container: &str) -> Result<BlobContainerClient> {
         BlobContainerClient::new(
             &self.endpoint,
-            container.to_string(),
+            container,
             self.credential.clone(),
             Some(BlobContainerClientOptions::default()),
         )
