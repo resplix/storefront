@@ -4,14 +4,15 @@ use crate::config::{Config, GcsBackend, Provider};
 use crate::error::Result;
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::path::{Category, DefaultResolver, PathResolver};
+use crate::pipeline::{BroadcastTarget, MultipartSink};
 use crate::presign::PresignedUrl;
 use crate::provider::{
     AzureProvider, AzureProviderOptions, B2Provider, GCSProvider, GcsNativeProvider,
     GcsNativeProviderOptions, LocalProvider, MinioProvider, ProviderCapabilities, R2Provider,
     S3Provider, S3ProviderOptions, SpacesProvider, StorageProvider, WasabiProvider,
 };
-use tokio::io::AsyncRead;
 use std::sync::Arc;
+use tokio::io::AsyncRead;
 
 /// Lifecycle policy for storage management
 #[derive(Debug, Clone)]
@@ -28,7 +29,7 @@ pub type LifecyclePolicies = Vec<LifecyclePolicy>;
 pub struct Client {
     config: Config,//user provided config
     path_resolver: Arc<dyn PathResolver>,
-    provider: Box<dyn StorageProvider>,
+    provider: Arc<dyn StorageProvider>,
 }
 
 impl Client {
@@ -61,11 +62,11 @@ impl Client {
     }
 
     /// Build a storage provider from the given config.
-    async fn build_provider(config: &Config) -> Result<Box<dyn StorageProvider>> {
+    async fn build_provider(config: &Config) -> Result<Arc<dyn StorageProvider>> {
         let access_key = Self::credential(config, "access_key");
         let secret_key = Self::credential(config, "secret_key");
 
-        let provider: Box<dyn StorageProvider> = match config.provider {
+        let provider: Arc<dyn StorageProvider> = match config.provider {
             //config.provider is a string which we match with the enum Provider
             //if it matches, we build the provider
             // we just create the config matching a particular provider and pass it to the provider
@@ -74,7 +75,7 @@ impl Client {
             Provider::S3 => {
                 //todo: add error handling for missing fields and alerts on mismatches
                 let endpoint = config.endpoint.clone().unwrap_or_default();
-                Box::new(
+                Arc::new(
                     S3Provider::new(S3ProviderOptions {
                         endpoint,
                         region: config
@@ -94,7 +95,7 @@ impl Client {
                 let account_id = config.credentials["account_id"].as_str().unwrap_or("");
                 let is_eu = config.credentials["is_eu"].as_bool().unwrap_or(false);
                 let is_fedramp = config.credentials["is_fedramp"].as_bool().unwrap_or(false);
-                Box::new(
+                Arc::new(
                     R2Provider::new(account_id, &config.bucket, &access_key, &secret_key, is_eu, is_fedramp).await?,
                 )
             }
@@ -106,7 +107,7 @@ impl Client {
                     let project_id = config.credentials["project_id"]
                         .as_str()
                         .map(|s| s.to_string());
-                    Box::new(
+                    Arc::new(
                         GcsNativeProvider::new(GcsNativeProviderOptions {
                             bucket: config.bucket.clone(),
                             credentials_file,
@@ -115,14 +116,14 @@ impl Client {
                         .await?,
                     )
                 } else {
-                    Box::new(GCSProvider::new(&config.bucket, &access_key, &secret_key).await?)
+                    Arc::new(GCSProvider::new(&config.bucket, &access_key, &secret_key).await?)
                 }
             }
             Provider::Azure => {
                 let account_name = config.credentials["account_name"]
                     .as_str()
                     .map(|value| value.to_string());
-                Box::new(
+                Arc::new(
                     AzureProvider::new(AzureProviderOptions {
                         container: config.bucket.clone(),
                         account_name,
@@ -132,7 +133,7 @@ impl Client {
                 )
             }
             Provider::DigitalOceanSpaces => {
-                Box::new(
+                Arc::new(
                     SpacesProvider::new(
                         &config.bucket,
                         &access_key,
@@ -144,7 +145,7 @@ impl Client {
                 )
             }
             Provider::Wasabi => {
-                Box::new(
+                Arc::new(
                     WasabiProvider::new(
                         &config.bucket,
                         &access_key,
@@ -156,7 +157,7 @@ impl Client {
                 )
             }
             Provider::Minio => {
-                Box::new(
+                Arc::new(
                     MinioProvider::new(
                         &config.bucket,
                         &access_key,
@@ -173,7 +174,7 @@ impl Client {
                     .clone()
                     .or_else(|| config.credentials["s3_endpoint"].as_str().map(|value| value.to_string()));
 
-                Box::new(
+                Arc::new(
                     B2Provider::new(
                         &config.bucket,
                         &access_key,
@@ -188,7 +189,7 @@ impl Client {
                 let base_path = config.credentials["base_path"]
                     .as_str()
                     .unwrap_or("./storage-dev");
-                Box::new(LocalProvider::with_base_path_and_bucket(
+                Arc::new(LocalProvider::with_base_path_and_bucket(
                     base_path,
                     &config.bucket,
                 ))
@@ -210,6 +211,25 @@ impl Client {
         self.path_resolver
             .resolve(user_id, category, filename)
             .map_err(|e| crate::error::Error::PathGeneration(e))
+    }
+
+    /// Create a broadcast target for this client.
+    ///
+    /// This allows the client to participate in high-performance broadcast pipelines.
+    /// Returns an error if the underlying provider does not support multipart uploads.
+    pub fn as_broadcast_target(&self, name: &str, path: &str) -> Result<BroadcastTarget> {
+        let sink = self.provider.as_multipart_sink().ok_or_else(|| {
+            crate::error::Error::Provider(format!(
+                "provider does not support broadcast/multipart uploads for target: {}",
+                name
+            ))
+        })?;
+
+        Ok(BroadcastTarget {
+            name: name.to_string(),
+            path: path.to_string(),
+            sink,
+        })
     }
     //each provider is distint in memory, borrowing the same abtsraction layers, so when we call upload on the provider, we are calling the provider's upload method
     /// Upload data to storage from an AsyncRead source (zero-copy streaming).
