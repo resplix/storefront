@@ -76,3 +76,17 @@ func (p *MinioProvider) Restore(ctx context.Context, path string) (*RestoreStatu
 func (p *MinioProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	return p.inner.PresignURL(ctx, path, method, expires)
 }
+
+func (p *MinioProvider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	return p.inner.Begin(ctx, path)
+}
+func (p *MinioProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	return p.inner.UploadPart(ctx, uploadID, partNumber, data)
+}
+func (p *MinioProvider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	return p.inner.Commit(ctx, uploadID, parts)
+}
+func (p *MinioProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	return p.inner.Abort(ctx, uploadID)
+}
+

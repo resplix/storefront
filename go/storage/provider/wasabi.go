@@ -72,3 +72,17 @@ func (p *WasabiProvider) Restore(ctx context.Context, path string) (*RestoreStat
 func (p *WasabiProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	return p.inner.PresignURL(ctx, path, method, expires)
 }
+
+func (p *WasabiProvider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	return p.inner.Begin(ctx, path)
+}
+func (p *WasabiProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	return p.inner.UploadPart(ctx, uploadID, partNumber, data)
+}
+func (p *WasabiProvider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	return p.inner.Commit(ctx, uploadID, parts)
+}
+func (p *WasabiProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	return p.inner.Abort(ctx, uploadID)
+}
+

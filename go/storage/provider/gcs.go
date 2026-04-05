@@ -91,3 +91,17 @@ func (p *GCSProvider) Restore(ctx context.Context, path string) (*RestoreStatus,
 func (p *GCSProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	return p.inner.PresignURL(ctx, path, method, expires)
 }
+
+func (p *GCSProvider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	return p.inner.Begin(ctx, path)
+}
+func (p *GCSProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	return p.inner.UploadPart(ctx, uploadID, partNumber, data)
+}
+func (p *GCSProvider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	return p.inner.Commit(ctx, uploadID, parts)
+}
+func (p *GCSProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	return p.inner.Abort(ctx, uploadID)
+}
+

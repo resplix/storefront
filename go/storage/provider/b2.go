@@ -75,3 +75,17 @@ func (p *B2Provider) Restore(ctx context.Context, path string) (*RestoreStatus, 
 func (p *B2Provider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	return p.inner.PresignURL(ctx, path, method, expires)
 }
+
+func (p *B2Provider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	return p.inner.Begin(ctx, path)
+}
+func (p *B2Provider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	return p.inner.UploadPart(ctx, uploadID, partNumber, data)
+}
+func (p *B2Provider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	return p.inner.Commit(ctx, uploadID, parts)
+}
+func (p *B2Provider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	return p.inner.Abort(ctx, uploadID)
+}
+
