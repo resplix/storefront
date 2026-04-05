@@ -83,6 +83,7 @@ Lifecycle is intentionally boring in the current Rust implementation: your app d
 - ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
 - ✅ **High-Performance Streaming:** Zero-copy async `AsyncRead` pipeline for Rust (Resplix pipeline optimization)
+- ✅ **Optional Broadcast Pipeline:** Rust `pipeline` module for fanout/multicloud upload orchestration over shared `Arc<[u8]>` chunks
 - ✅ **Automatic Multipart Fallback:** Intelligently switches to multipart/resumable uploads if `content_length` is missing or > 5GB
 - ✅ **Granular Control:** User-defined part sizes for fine-tuned memory management during large transfers
 - ✅ **FFI Compatibility:** Specialized `Vec<u8>` shims for seamless Python and Node.js integration
@@ -345,6 +346,8 @@ Azure now follows the native-backend path in both languages as well:
 - the Go Azure backend also accepts `credentials.connection_string` when you want one explicit connection string instead of ambient Azure identity
 - native tier transitions and archive rehydration are exposed through the provider surface
 - SAS/presign URLs are still intentionally left out of the current Storefront Azure backends
+
+For advanced multicloud replication or transit workflows, the Rust crate now also exposes an optional `pipeline` module. The design note is in [docs/BROADCAST_PIPELINE.md](docs/BROADCAST_PIPELINE.md).
 
 ```rust
 use storefront::{

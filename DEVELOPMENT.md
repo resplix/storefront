@@ -163,6 +163,31 @@ Each language implements a StorageProvider trait/interface with methods:
 
 ## Adding a New Provider
 
+### Rust Broadcast Pipeline
+
+`storefront-rs` now also has an optional `pipeline` module for multicloud fanout.
+
+The intended boundary is:
+
+- the caller owns the producer side
+- the caller hashes/encrypts/compresses once
+- the caller sends shared `Arc<[u8]>` chunks through a stream
+- Storefront owns multipart sink orchestration and backpressure
+
+Core Rust pipeline types live in:
+
+- `rust/storefront-rs/src/pipeline/mod.rs`
+
+Important pieces:
+
+- `MultipartSink`
+- `BroadcastChunk`
+- `BroadcastEvent`
+- `BroadcastMode`
+- `broadcast(stream, targets, config)`
+
+This module is intentionally separate from `Client` so the core storage abstraction stays boring for single-provider workflows.
+
 ### Rust
 
 1. Create `src/provider/newprovider.rs`
