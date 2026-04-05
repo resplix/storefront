@@ -15,7 +15,10 @@ use crate::error::{Error, Result};
 
 /// A shared upload part identifier returned by a multipart sink.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MultipartUploadId(pub String);
+pub struct MultipartUploadId {
+    pub upload_id: String,
+    pub path: String,
+}
 
 /// Provider-specific metadata for one uploaded part.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
