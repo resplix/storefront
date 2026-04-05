@@ -1,6 +1,6 @@
 //! # Storefront
 //!
-//! Polyglot storage abstraction for S3-compatible backends, GCS, and local storage
+//! Polyglot storage abstraction for S3-compatible backends, Azure Blob, GCS, and local storage
 //! with unified path logic.
 
 pub mod client;
