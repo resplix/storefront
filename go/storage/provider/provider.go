@@ -107,3 +107,24 @@ type Provider interface {
 	Restore(ctx context.Context, path string) (*RestoreStatus, error)
 	PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error)
 }
+
+// MultipartUploadID identifies an active multipart upload.
+type MultipartUploadID struct {
+	UploadID string
+	Path     string
+}
+
+// MultipartPart identifies an uploaded chunk in a multipart upload.
+type MultipartPart struct {
+	PartNumber int32
+	ETag       string
+}
+
+// MultipartSink allows advanced pipelines (like zero-copy fanout broadcast)
+// to push raw chunked byte slices bypassing io.Reader overheads.
+type MultipartSink interface {
+	Begin(ctx context.Context, path string) (*MultipartUploadID, error)
+	UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error)
+	Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error
+	Abort(ctx context.Context, uploadID *MultipartUploadID) error
+}
