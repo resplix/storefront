@@ -1,4 +1,4 @@
-﻿package provider
+package provider
 
 import (
 	"bytes"
@@ -408,3 +408,76 @@ func (p *S3Provider) PresignURL(ctx context.Context, path, method string, expire
 		ExpiresAt: time.Now().Add(expires),
 	}, nil
 }
+
+// Begin initiates a multipart upload.
+func (p *S3Provider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	path = normalizePath(path)
+	out, err := p.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
+		Bucket: aws.String(p.bucket),
+		Key:    aws.String(path),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin multipart upload on s3: %w", err)
+	}
+	return &MultipartUploadID{
+		UploadID: *out.UploadId,
+		Path:     path,
+	}, nil
+}
+
+// UploadPart uploads a single chunk of data as part of a multipart upload.
+func (p *S3Provider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	out, err := p.client.UploadPart(ctx, &s3.UploadPartInput{
+		Bucket:     aws.String(p.bucket),
+		Key:        aws.String(uploadID.Path),
+		UploadId:   aws.String(uploadID.UploadID),
+		PartNumber: aws.Int32(partNumber),
+		Body:       bytes.NewReader(data),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to upload part %d: %w", partNumber, err)
+	}
+
+	return &MultipartPart{
+		PartNumber: partNumber,
+		ETag:       optionalString(out.ETag),
+	}, nil
+}
+
+// Commit finalizes the multipart upload using all the uploaded parts.
+func (p *S3Provider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	completedParts := make([]types.CompletedPart, len(parts))
+	for i, part := range parts {
+		completedParts[i] = types.CompletedPart{
+			PartNumber: aws.Int32(part.PartNumber),
+			ETag:       aws.String(part.ETag),
+		}
+	}
+
+	_, err := p.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket:   aws.String(p.bucket),
+		Key:      aws.String(uploadID.Path),
+		UploadId: aws.String(uploadID.UploadID),
+		MultipartUpload: &types.CompletedMultipartUpload{
+			Parts: completedParts,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("failed to commit multipart upload: %w", err)
+	}
+	return nil
+}
+
+// Abort cancels a multipart upload and frees the associated storage.
+func (p *S3Provider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	_, err := p.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
+		Bucket:   aws.String(p.bucket),
+		Key:      aws.String(uploadID.Path),
+		UploadId: aws.String(uploadID.UploadID),
+	})
+	if err != nil {
+		return fmt.Errorf("failed to abort multipart upload: %w", err)
+	}
+	return nil
+}
+
