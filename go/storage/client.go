@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Mwangi-Derrick/storefront/go/storage/provider"
+	"github.com/Resplix/storefront/go/storage/provider"
 )
 
 // LifecyclePolicy represents a lifecycle management rule

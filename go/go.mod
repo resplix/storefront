@@ -1,4 +1,4 @@
-module github.com/Mwangi-Derrick/storefront/go
+module github.com/Resplix/storefront/go
 
 go 1.26.1
 

@@ -5,7 +5,7 @@ edition = "2021"
 authors = ["Resplix, Inc."]
 license = "Apache-2.0 OR MIT"
 description = "Polyglot storage abstraction for Azure Blob, GCS, S3-compatible backends, and local storage with unified path logic"
-repository = "https://github.com/Mwangi-Derrick/storefront"
+repository = "https://github.com/Resplix/storefront"
 
 [dependencies]
 storefront-core = { path = "../storefront-core" }

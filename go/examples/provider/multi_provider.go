@@ -4,7 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/Mwangi-Derrick/storefront/go/storage/provider"
+	"github.com/Resplix/storefront/go/storage/provider"
 )
 
 func main() {
