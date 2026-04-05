@@ -1,10 +1,13 @@
 //! MinIO provider implementation.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use tokio::io::AsyncRead;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
+use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 
 use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
@@ -109,5 +112,33 @@ impl StorageProvider for MinioProvider {
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
         self.inner.presign_url(path, method, expires_in).await
+    }
+}
+
+#[async_trait]
+impl MultipartSink for MinioProvider {
+    async fn begin(&self, path: &str) -> Result<MultipartUploadId> {
+        self.inner.begin(path).await
+    }
+
+    async fn upload_part(
+        &self,
+        upload_id: &MultipartUploadId,
+        part_number: u32,
+        data: Arc<[u8]>,
+    ) -> Result<MultipartPart> {
+        self.inner.upload_part(upload_id, part_number, data).await
+    }
+
+    async fn commit(
+        &self,
+        upload_id: &MultipartUploadId,
+        parts: Vec<MultipartPart>,
+    ) -> Result<()> {
+        self.inner.commit(upload_id, parts).await
+    }
+
+    async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()> {
+        self.inner.abort(upload_id).await
     }
 }
