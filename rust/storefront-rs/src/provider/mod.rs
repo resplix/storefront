@@ -141,4 +141,9 @@ pub trait StorageProvider: Send + Sync {
         method: &str,
         expires_in: u64,
     ) -> Result<String>;
+
+    /// Return the provider as a `MultipartSink` for broadcast pipelines.
+    fn as_multipart_sink(&self) -> Option<Arc<dyn crate::pipeline::MultipartSink>> {
+        None
+    }
 }
