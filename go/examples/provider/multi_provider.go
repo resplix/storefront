@@ -25,6 +25,10 @@ func main() {
 		BucketName:      "media-bucket",
 		CredentialsFile: "/path/to/service-account.json",
 	})
+	azure, _ := provider.NewAzureProvider(provider.AzureConfig{
+		Container:   "media-container",
+		AccountName: "storage-account-name",
+	})
 	s3, err := provider.NewS3Provider(provider.S3Config{
 		Bucket:    "media-bucket",
 		Region:    "us-east-1",
@@ -46,6 +50,7 @@ func main() {
 	fmt.Printf("R2:           %v\n", r2)
 	fmt.Printf("GCS Interop:  %v\n", gcsInterop)
 	fmt.Printf("GCS Native:   %v\n", gcsNative)
+	fmt.Printf("Azure Blob:   %v\n", azure)
 	fmt.Printf("S3:           %v\n", s3)
 	fmt.Printf("Spaces:       %v\n", spaces)
 	fmt.Printf("Wasabi:       %v\n", wasabi)
