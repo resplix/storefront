@@ -51,6 +51,7 @@ In the current Rust lifecycle utility:
 
 | Backend | Class | List | Stat | Copy | Delete | Native Tiering | Restore | Presign | Multipart | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Azure Blob | `AzureNative` | yes | yes | yes | yes | yes | yes | no | no | Native tier changes and archive rehydration; current Storefront backend does not expose SAS/presign yet. |
 | AWS S3 | `S3Compatible` | yes | yes | yes | yes | yes | yes | yes | yes | Best fit for native class transitions and Glacier-style restore flows. |
 | Cloudflare R2 | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Storefront currently treats lifecycle transitions as managed copy/delete work. |
 | GCS via S3/HMAC | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Good interoperability path, but not the full native GCS feature set. |
@@ -203,15 +204,20 @@ These are planning notes, not promises.
 
 ### Azure Blob
 
-Azure is a native provider, not an S3-compatible one.
+Azure is now a real native backend in `storefront-rs`.
 
-The Azure Blob docs describe:
+The current implementation uses:
 
-- hot, cool, cold, and archive tiers
-- explicit rehydrate flows from archive back to online tiers
-- SAS as the delegated-access equivalent of presigned URLs
+- `Provider::Azure`
+- `DefaultAzureCredential` for authentication
+- native access-tier transitions through Azure Blob tier APIs
+- native archive rehydration through the same tier surface
 
-This makes Azure a strong future fit for a real `AzureNative` backend.
+The current limitations are intentional:
+
+- no SAS/presign helper is exposed yet
+- multipart/resumable Azure upload ergonomics are not wrapped yet
+- the backend is optimized first for lifecycle control and honest capability reporting
 
 ### DigitalOcean Spaces
 

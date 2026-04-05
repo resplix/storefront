@@ -1,6 +1,6 @@
 # Storefront
 
-> **Polyglot storage abstraction for the modern cloud.** Go, Rust, Node.js, and Python implementations with unified path logic, provider-agnostic design, and production-ready abstractions for R2, GCS, S3, and beyond.
+> **Polyglot storage abstraction for the modern cloud.** Go, Rust, Node.js, and Python implementations with unified path logic, provider-agnostic design, and production-ready abstractions for Azure Blob, R2, GCS, S3, and beyond.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/go-%2300ADD8.svg?style=flat&logo=go&logoColor=white)
@@ -79,7 +79,7 @@ This ensures:
 
 Lifecycle is intentionally boring in the current Rust implementation: your app decides what is stale, and Storefront provides the storage-side utility methods to inspect, transition, delete, and restore objects.
 
-- ✅ **Multi-Provider:** AWS S3, R2, GCS, DigitalOcean Spaces, Wasabi, MinIO, Backblaze B2 (S3-compatible), local filesystem
+- ✅ **Multi-Provider:** Azure Blob, AWS S3, R2, GCS, DigitalOcean Spaces, Wasabi, MinIO, Backblaze B2 (S3-compatible), local filesystem
 - ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
 - ✅ **High-Performance Streaming:** Zero-copy async `AsyncRead` pipeline for Rust (Resplix pipeline optimization)
@@ -328,6 +328,12 @@ The same rule now applies to the broader S3-compatible family:
 - `DigitalOcean Spaces`, `Wasabi`, `MinIO`, and `Backblaze B2` ride the shared S3-compatible code path
 - their presets differ mostly by endpoint defaults and capability profiles
 - `MinIO` is intentionally conservative in the current preset because lifecycle tiering and restore behavior depend on how the deployment is configured
+
+Azure now follows the native-backend path as well:
+
+- `Provider::Azure` uses Azure Blob Storage with `DefaultAzureCredential`
+- native tier transitions and archive rehydration are exposed through the provider surface
+- SAS/presign URLs are still intentionally left out of the current `storefront-rs` Azure backend
 
 ```rust
 use storefront::{
