@@ -12,6 +12,7 @@ use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
 /// DigitalOcean Spaces wrapper around the generic S3 provider.
+#[derive(Clone)]
 pub struct SpacesProvider {
     inner: S3Provider,
 }
@@ -109,6 +110,10 @@ impl StorageProvider for SpacesProvider {
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
         self.inner.presign_url(path, method, expires_in).await
+    }
+
+    fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
+        Some(Arc::new(self.clone()))
     }
 }
 
