@@ -1,0 +1,78 @@
+package provider
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"time"
+)
+
+// MinioProvider wraps the shared S3 provider for MinIO.
+type MinioProvider struct {
+	inner *S3Provider
+}
+
+func NewMinioProvider(bucket, region, accessKey, secretKey, endpoint string) (*MinioProvider, error) {
+	if endpoint == "" {
+		return nil, fmt.Errorf("minio requires an explicit endpoint")
+	}
+
+	if region == "" {
+		region = "us-east-1"
+	}
+
+	inner, err := NewS3Provider(S3Config{
+		Bucket:       bucket,
+		Region:       region,
+		Endpoint:     endpoint,
+		AccessKey:    accessKey,
+		SecretKey:    secretKey,
+		UsePathStyle: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &MinioProvider{inner: inner}, nil
+}
+
+func (p *MinioProvider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
+	return p.inner.Upload(ctx, path, data)
+}
+func (p *MinioProvider) Download(ctx context.Context, path string) ([]byte, error) {
+	return p.inner.Download(ctx, path)
+}
+func (p *MinioProvider) Delete(ctx context.Context, path string) error {
+	return p.inner.Delete(ctx, path)
+}
+func (p *MinioProvider) Exists(ctx context.Context, path string) (bool, error) {
+	return p.inner.Exists(ctx, path)
+}
+func (p *MinioProvider) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
+	return p.inner.List(ctx, prefix)
+}
+func (p *MinioProvider) Stat(ctx context.Context, path string) (*ObjectMetadata, error) {
+	return p.inner.Stat(ctx, path)
+}
+func (p *MinioProvider) Copy(ctx context.Context, request CopyRequest) error {
+	return p.inner.Copy(ctx, request)
+}
+func (p *MinioProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
+	return ProviderCapabilities{
+		Class:            ProviderClassS3Compatible,
+		ListSupported:    true,
+		StatSupported:    true,
+		CopySupported:    true,
+		DeleteSupported:  true,
+		NativeTiering:    false,
+		RestoreSupported: false,
+		PresignSupported: true,
+		MultipartUpload:  true,
+	}, nil
+}
+func (p *MinioProvider) Restore(ctx context.Context, path string) (*RestoreStatus, error) {
+	return nil, fmt.Errorf("minio restore support is deployment-dependent and not enabled by the current storefront preset for %s", path)
+}
+func (p *MinioProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
+	return p.inner.PresignURL(ctx, path, method, expires)
+}
