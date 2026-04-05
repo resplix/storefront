@@ -8,191 +8,153 @@ import (
 	"github.com/Resplix/storefront/go/storage/provider"
 )
 
-// LifecyclePolicy represents a lifecycle management rule
-type LifecyclePolicy struct {
-	Prefix     string // Path prefix to match (e.g., "uploads/2024-*")
-	Action     string // Action: "ARCHIVE", "DELETE", "TIER_CHANGE"
-	DaysOld    int    // Age threshold in days
-	TargetTier string // Target storage tier (e.g., "COLD_LINE", "ARCHIVE")
-}
-
-// LifecyclePolicies is a slice of lifecycle policies
-type LifecyclePolicies []LifecyclePolicy
-
-// StorageProviderInterface defines storage operations
+// StorageProviderInterface defines storage operations.
 type StorageProviderInterface interface {
-	// Upload stores data at the given path
 	Upload(ctx context.Context, path string, data io.Reader) (string, error)
-
-	// Download retrieves data from the given path
 	Download(ctx context.Context, path string) ([]byte, error)
-
-	// Delete removes data at the given path
 	Delete(ctx context.Context, path string) error
-
-	// Exists checks if an object exists
 	Exists(ctx context.Context, path string) (bool, error)
-
-	// PresignURL generates a presigned URL (if supported)
-	PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error)
+	List(ctx context.Context, prefix string) ([]provider.ObjectInfo, error)
+	Stat(ctx context.Context, path string) (*provider.ObjectMetadata, error)
+	Copy(ctx context.Context, request provider.CopyRequest) error
+	Capabilities(ctx context.Context) (provider.ProviderCapabilities, error)
+	Restore(ctx context.Context, path string) (*provider.RestoreStatus, error)
+	PresignURL(ctx context.Context, path, method string, expires time.Duration) (*provider.PresignedURL, error)
 }
 
-// Client provides unified storage operations
+// Client provides unified storage operations.
 type Client struct {
 	config   *Config
 	resolver PathResolver
 	provider provider.Provider
 }
 
-// NewClient creates a new Storefront client
+func credentialString(config *Config, key string) string {
+	if config == nil || config.Credentials == nil {
+		return ""
+	}
+	value, ok := config.Credentials[key]
+	if !ok || value == nil {
+		return ""
+	}
+	str, _ := value.(string)
+	return str
+}
+
+func credentialBool(config *Config, key string) bool {
+	if config == nil || config.Credentials == nil {
+		return false
+	}
+	value, ok := config.Credentials[key]
+	if !ok || value == nil {
+		return false
+	}
+	boolean, _ := value.(bool)
+	return boolean
+}
+
+func buildProvider(ctx context.Context, config *Config) (provider.Provider, error) {
+	accessKey := credentialString(config, "access_key")
+	secretKey := credentialString(config, "secret_key")
+
+	switch config.Provider {
+	case ProviderR2:
+		return provider.NewR2Provider(provider.R2Config{
+			Bucket:    config.Bucket,
+			Endpoint:  config.Endpoint,
+			AccountID: credentialString(config, "account_id"),
+			AccessKey: accessKey,
+			SecretKey: secretKey,
+			IsEU:      credentialBool(config, "is_eu"),
+			IsFedRAMP: credentialBool(config, "is_fedramp"),
+		})
+	case ProviderS3:
+		return provider.NewS3Provider(provider.S3Config{
+			Bucket:       config.Bucket,
+			Region:       config.Region,
+			Endpoint:     config.Endpoint,
+			AccessKey:    accessKey,
+			SecretKey:    secretKey,
+			UsePathStyle: true,
+		})
+	case ProviderAzure:
+		return provider.NewAzureProvider(provider.AzureConfig{
+			Container:        config.Bucket,
+			AccountName:      credentialString(config, "account_name"),
+			Endpoint:         config.Endpoint,
+			ConnectionString: credentialString(config, "connection_string"),
+		})
+	case ProviderGCS:
+		if config.GCSNative {
+			return provider.NewGCSNativeProvider(ctx, provider.GCSNativeConfig{
+				BucketName:      config.Bucket,
+				CredentialsFile: credentialString(config, "credentials_file"),
+			})
+		}
+		return provider.NewGCSProvider(provider.GCSConfig{
+			BucketName: config.Bucket,
+			AccessKey:  accessKey,
+			SecretKey:  secretKey,
+			Endpoint:   config.Endpoint,
+		})
+	case ProviderDigitalOceanSpaces:
+		region := config.Region
+		if region == "" {
+			region = "nyc3"
+		}
+		return provider.NewSpacesProvider(config.Bucket, region, accessKey, secretKey, config.Endpoint)
+	case ProviderWasabi:
+		region := config.Region
+		if region == "" {
+			region = "us-east-1"
+		}
+		return provider.NewWasabiProvider(config.Bucket, region, accessKey, secretKey, config.Endpoint)
+	case ProviderMinio:
+		return provider.NewMinioProvider(config.Bucket, config.Region, accessKey, secretKey, config.Endpoint)
+	case ProviderBackblazeB2:
+		endpoint := config.Endpoint
+		if endpoint == "" {
+			endpoint = credentialString(config, "s3_endpoint")
+		}
+		return provider.NewB2Provider(config.Bucket, config.Region, accessKey, secretKey, endpoint)
+	case ProviderLocal:
+		basePath := credentialString(config, "base_path")
+		if basePath == "" {
+			basePath = "./data"
+		}
+		return provider.NewLocalProvider(basePath, config.Bucket), nil
+	default:
+		return nil, NewError(ErrorTypeConfig, "unsupported provider")
+	}
+}
+
+// NewClient creates a new Storefront client.
 func NewClient(ctx context.Context, config *Config) (*Client, error) {
 	if err := config.Validate(); err != nil {
 		return nil, NewErrorWithCause(ErrorTypeConfig, "invalid configuration", err)
 	}
 
-	var providerInst provider.Provider
-
-	switch config.Provider {
-	case ProviderR2:
-		p, err := provider.NewR2Provider(provider.R2Config{
-			Bucket:    config.Bucket,
-			Endpoint:  config.Endpoint,
-			AccountID: config.Credentials["account_id"].(string),
-			AccessKey: config.Credentials["access_key_id"].(string),
-			SecretKey: config.Credentials["secret_access_key"].(string),
-		})
-		if err != nil {
-			return nil, NewErrorWithCause(ErrorTypeProvider, "r2 provider init failed", err)
-		}
-		providerInst = p
-	case ProviderS3:
-		p, err := provider.NewS3Provider(
-			provider.S3Config{
-				Bucket:    config.Bucket,
-				Region:    config.Region,
-				Endpoint:  config.Endpoint,
-				AccessKey: config.Credentials["access_key_id"].(string),
-				SecretKey: config.Credentials["secret_access_key"].(string),
-			})
-		if err != nil {
-			return nil, NewErrorWithCause(ErrorTypeProvider, "s3 provider init failed", err)
-		}
-		providerInst = p
-	case ProviderGCS:
-		if config.GCSNative {
-			p, err := provider.NewGCSProvider(ctx, provider.GCSConfig{
-				BucketName:      config.Bucket,
-				ProjectID:       config.Credentials["project_id"].(string),
-				CredentialsFile: config.Credentials["credentials_file"].(string),
-				ChunkSizeMB:     5,
-			})
-			if err != nil {
-				return nil, NewErrorWithCause(ErrorTypeProvider, "gcs native provider init failed", err)
-			}
-			providerInst = p
-		} else {
-			p, err := provider.NewS3Provider(
-				provider.S3Config{
-					Bucket:    config.Bucket,
-					Region:    config.Region,
-					Endpoint:  "https://storage.googleapis.com",
-					AccessKey: config.Credentials["access_key_id"].(string),
-					SecretKey: config.Credentials["secret_access_key"].(string),
-				})
-			if err != nil {
-				return nil, NewErrorWithCause(ErrorTypeProvider, "s3 provider init failed", err)
-			}
-			providerInst = p
-
-		}
-	case ProviderLocal:
-		p := provider.NewLocalProvider("./data")
-		if p == nil {
-			return nil, NewErrorWithCause(ErrorTypeProvider, "local provider init failed", nil)
-		}
-		providerInst = p
-	default:
-		return nil, NewError(ErrorTypeConfig, "unsupported provider")
+	providerInst, err := buildProvider(ctx, config)
+	if err != nil {
+		return nil, NewErrorWithCause(ErrorTypeProvider, "provider init failed", err)
 	}
-
-	resolver := NewDefaultResolver()
 
 	return &Client{
 		config:   config,
-		resolver: resolver,
+		resolver: NewDefaultResolver(),
 		provider: providerInst,
 	}, nil
 }
 
-// NewClientWithResolver creates a new Storefront client with a custom path resolver
+// NewClientWithResolver creates a new Storefront client with a custom path resolver.
 func NewClientWithResolver(ctx context.Context, config *Config, resolver PathResolver) (*Client, error) {
 	if err := config.Validate(); err != nil {
 		return nil, NewErrorWithCause(ErrorTypeConfig, "invalid configuration", err)
 	}
 
-	var providerInst provider.Provider
-
-	switch config.Provider {
-	case ProviderR2:
-		p, err := provider.NewR2Provider(provider.R2Config{
-			Bucket:    config.Bucket,
-			Endpoint:  config.Endpoint,
-			AccountID: config.Credentials["account_id"].(string),
-			AccessKey: config.Credentials["access_key_id"].(string),
-			SecretKey: config.Credentials["secret_access_key"].(string),
-		})
-		if err != nil {
-			return nil, NewErrorWithCause(ErrorTypeProvider, "r2 provider init failed", err)
-		}
-		providerInst = p
-	case ProviderS3:
-		p, err := provider.NewS3Provider(
-			provider.S3Config{
-				Bucket:    config.Bucket,
-				Region:    config.Region,
-				Endpoint:  config.Endpoint,
-				AccessKey: config.Credentials["access_key_id"].(string),
-				SecretKey: config.Credentials["secret_access_key"].(string),
-			})
-		if err != nil {
-			return nil, NewErrorWithCause(ErrorTypeProvider, "s3 provider init failed", err)
-		}
-		providerInst = p
-	case ProviderGCS:
-		if config.GCSNative {
-			p, err := provider.NewGCSProvider(ctx, provider.GCSConfig{
-				BucketName:      config.Bucket,
-				ProjectID:       config.Credentials["project_id"].(string),
-				CredentialsFile: config.Credentials["credentials_file"].(string),
-				ChunkSizeMB:     5,
-			})
-			if err != nil {
-				return nil, NewErrorWithCause(ErrorTypeProvider, "gcs native provider init failed", err)
-			}
-			providerInst = p
-		} else {
-			p, err := provider.NewS3Provider(
-				provider.S3Config{
-					Bucket:    config.Bucket,
-					Region:    config.Region,
-					Endpoint:  "https://storage.googleapis.com",
-					AccessKey: config.Credentials["access_key_id"].(string),
-					SecretKey: config.Credentials["secret_access_key"].(string),
-				})
-			if err != nil {
-				return nil, NewErrorWithCause(ErrorTypeProvider, "s3 provider init failed", err)
-			}
-			providerInst = p
-
-		}
-	case ProviderLocal:
-		p := provider.NewLocalProvider("./data")
-		if p == nil {
-			return nil, NewErrorWithCause(ErrorTypeProvider, "local provider init failed", nil)
-		}
-		providerInst = p
-	default:
-		return nil, NewError(ErrorTypeConfig, "unsupported provider")
+	providerInst, err := buildProvider(ctx, config)
+	if err != nil {
+		return nil, NewErrorWithCause(ErrorTypeProvider, "provider init failed", err)
 	}
 
 	return &Client{
@@ -202,12 +164,12 @@ func NewClientWithResolver(ctx context.Context, config *Config, resolver PathRes
 	}, nil
 }
 
-// PathFor generates a storage path
+// PathFor generates a storage path.
 func (c *Client) PathFor(userID string, category Category, filename string) (string, error) {
 	return c.resolver.Resolve(userID, category, filename)
 }
 
-// Upload stores data in the configured provider
+// Upload stores data in the configured provider.
 func (c *Client) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
 	if c.provider == nil {
 		return "", NewError(ErrorTypeProvider, "no provider configured")
@@ -215,7 +177,7 @@ func (c *Client) Upload(ctx context.Context, path string, data io.Reader) (strin
 	return c.provider.Upload(ctx, path, data)
 }
 
-// Download retrieves data from the configured provider
+// Download retrieves data from the configured provider.
 func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
 	if c.provider == nil {
 		return nil, NewError(ErrorTypeProvider, "no provider configured")
@@ -223,7 +185,7 @@ func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
 	return c.provider.Download(ctx, path)
 }
 
-// Delete removes data from the configured provider
+// Delete removes data from the configured provider.
 func (c *Client) Delete(ctx context.Context, path string) error {
 	if c.provider == nil {
 		return NewError(ErrorTypeProvider, "no provider configured")
@@ -231,7 +193,7 @@ func (c *Client) Delete(ctx context.Context, path string) error {
 	return c.provider.Delete(ctx, path)
 }
 
-// Exists checks if an object exists
+// Exists checks if an object exists.
 func (c *Client) Exists(ctx context.Context, path string) (bool, error) {
 	if c.provider == nil {
 		return false, NewError(ErrorTypeProvider, "no provider configured")
@@ -239,7 +201,47 @@ func (c *Client) Exists(ctx context.Context, path string) (bool, error) {
 	return c.provider.Exists(ctx, path)
 }
 
-// PresignUpload generates a presigned URL for uploads
+// List exposes provider inventory for lifecycle work.
+func (c *Client) List(ctx context.Context, prefix string) ([]provider.ObjectInfo, error) {
+	if c.provider == nil {
+		return nil, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.List(ctx, prefix)
+}
+
+// Stat retrieves metadata for a single object.
+func (c *Client) Stat(ctx context.Context, path string) (*provider.ObjectMetadata, error) {
+	if c.provider == nil {
+		return nil, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Stat(ctx, path)
+}
+
+// Copy copies an object, optionally across buckets or into another storage tier.
+func (c *Client) Copy(ctx context.Context, request provider.CopyRequest) error {
+	if c.provider == nil {
+		return NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Copy(ctx, request)
+}
+
+// Capabilities reports the active provider capabilities.
+func (c *Client) Capabilities(ctx context.Context) (provider.ProviderCapabilities, error) {
+	if c.provider == nil {
+		return provider.ProviderCapabilities{}, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Capabilities(ctx)
+}
+
+// Restore triggers or inspects a provider-native restore flow.
+func (c *Client) Restore(ctx context.Context, path string) (*provider.RestoreStatus, error) {
+	if c.provider == nil {
+		return nil, NewError(ErrorTypeProvider, "no provider configured")
+	}
+	return c.provider.Restore(ctx, path)
+}
+
+// PresignUpload generates a presigned URL for uploads.
 func (c *Client) PresignUpload(ctx context.Context, path string, expires time.Duration) (*PresignedURL, error) {
 	if c.provider == nil {
 		return nil, NewError(ErrorTypeProvider, "no provider configured")
@@ -251,7 +253,7 @@ func (c *Client) PresignUpload(ctx context.Context, path string, expires time.Du
 	return &PresignedURL{URL: purl.URL, ExpiresAt: purl.ExpiresAt}, nil
 }
 
-// PresignDownload generates a presigned URL for downloads
+// PresignDownload generates a presigned URL for downloads.
 func (c *Client) PresignDownload(ctx context.Context, path string, expires time.Duration) (*PresignedURL, error) {
 	if c.provider == nil {
 		return nil, NewError(ErrorTypeProvider, "no provider configured")
@@ -263,23 +265,12 @@ func (c *Client) PresignDownload(ctx context.Context, path string, expires time.
 	return &PresignedURL{URL: purl.URL, ExpiresAt: purl.ExpiresAt}, nil
 }
 
-// Config returns the underlying configuration
+// Config returns the underlying configuration.
 func (c *Client) Config() *Config {
 	return c.config
 }
 
-// ApplyPolicies applies lifecycle management policies to the storage provider
-func (c *Client) ApplyPolicies(ctx context.Context, policies LifecyclePolicies) error {
-	if c.provider == nil {
-		return NewError(ErrorTypeProvider, "no provider configured")
-	}
-	// Note: This is a placeholder. Actual implementation depends on provider capabilities.
-	// For S3-compatible providers, this would use bucket lifecycle configurations.
-	// For now, return not implemented error.
-	return NewError(ErrorTypeProvider, "lifecycle policies not implemented for this provider")
-}
-
-// NewWithFallback creates a client with primary and fallback providers
+// NewWithFallback creates a client with primary and fallback providers.
 func NewWithFallback(ctx context.Context, primaryConfig, fallbackConfig *Config) (*Client, error) {
 	primaryClient, err := NewClient(ctx, primaryConfig)
 	if err != nil {
@@ -291,7 +282,6 @@ func NewWithFallback(ctx context.Context, primaryConfig, fallbackConfig *Config)
 		return nil, NewErrorWithCause(ErrorTypeConfig, "fallback client creation failed", err)
 	}
 
-	// For now, return primary client. Full failover logic would require a wrapper provider.
 	// TODO: Implement failover provider that tries primary first, then fallback on failure.
 	return primaryClient, nil
 }
