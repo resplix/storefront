@@ -171,3 +171,79 @@ func (p *LocalProvider) Restore(ctx context.Context, path string) (*RestoreStatu
 func (p *LocalProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	return nil, fmt.Errorf("local provider does not support presigned URLs for %s", path)
 }
+
+// Begin initiates a multipart upload by creating a temporary directory for parts.
+func (p *LocalProvider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	fullPath := p.resolve(path)
+	uploadID := fmt.Sprintf("%d", time.Now().UnixNano())
+	tempDir := filepath.Join(filepath.Dir(fullPath), ".tmp_"+uploadID)
+
+	if err := os.MkdirAll(tempDir, 0o755); err != nil {
+		return nil, err
+	}
+
+	return &MultipartUploadID{
+		UploadID: uploadID,
+		Path:     path,
+	}, nil
+}
+
+// UploadPart writes a chunk to a numbered file in the temp directory.
+func (p *LocalProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	fullPath := p.resolve(uploadID.Path)
+	tempDir := filepath.Join(filepath.Dir(fullPath), ".tmp_"+uploadID.UploadID)
+	partPath := filepath.Join(tempDir, fmt.Sprintf("part_%d", partNumber))
+
+	if err := os.WriteFile(partPath, data, 0o644); err != nil {
+		return nil, err
+	}
+
+	return &MultipartPart{
+		PartNumber: partNumber,
+		ETag:       fmt.Sprintf("local-part-%d", partNumber),
+	}, nil
+}
+
+// Commit concatenates all parts into the final file and removes the temp directory.
+func (p *LocalProvider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	fullPath := p.resolve(uploadID.Path)
+	tempDir := filepath.Join(filepath.Dir(fullPath), ".tmp_"+uploadID.UploadID)
+	defer os.RemoveAll(tempDir)
+
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
+		return err
+	}
+
+	dest, err := os.Create(fullPath)
+	if err != nil {
+		return err
+	}
+	defer dest.Close()
+
+	// Sort parts to ensure correct order
+	sort.Slice(parts, func(i, j int) bool {
+		return parts[i].PartNumber < parts[j].PartNumber
+	})
+
+	for _, part := range parts {
+		partPath := filepath.Join(tempDir, fmt.Sprintf("part_%d", part.PartNumber))
+		src, err := os.Open(partPath)
+		if err != nil {
+			return fmt.Errorf("missing part %d: %w", part.PartNumber, err)
+		}
+		_, err = io.Copy(dest, src)
+		src.Close()
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// Abort removes the temporary directory of parts.
+func (p *LocalProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	fullPath := p.resolve(uploadID.Path)
+	tempDir := filepath.Join(filepath.Dir(fullPath), ".tmp_"+uploadID.UploadID)
+	return os.RemoveAll(tempDir)
+}
