@@ -1,13 +1,16 @@
 package provider
 
 import (
+	"bytes"
 	"context"
+	b64 "encoding/base64"
 	"fmt"
 	"io"
 	"reflect"
 	"strings"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/streaming"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/bloberror"
@@ -442,4 +445,58 @@ func (p *AzureProvider) Restore(ctx context.Context, path string) (*RestoreStatu
 
 func (p *AzureProvider) PresignURL(ctx context.Context, path, method string, expires time.Duration) (*PresignedURL, error) {
 	return nil, fmt.Errorf("azure sas/presign support is not implemented yet for %s", strings.TrimPrefix(path, "/"))
+}
+
+// Begin initiates a multipart upload. For Azure Block Blobs, this just returns the path as the ID.
+func (p *AzureProvider) Begin(ctx context.Context, path string) (*MultipartUploadID, error) {
+	return &MultipartUploadID{
+		UploadID: "azure-block-blob", // Azure doesn't have a separate UploadID for block blobs
+		Path:     strings.TrimPrefix(path, "/"),
+	}, nil
+}
+
+// UploadPart uploads a block (stage block) to Azure.
+func (p *AzureProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
+	// Generate a block ID. Must be base64 encoded and same length for all blocks in a blob.
+	blockID := base64EncodeBlockID(partNumber)
+	
+	client := p.blockBlobClient(p.container, uploadID.Path)
+	_, err := client.StageBlock(ctx, blockID, streaming.NopCloser(bytes.NewReader(data)), nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to stage block %d: %w", partNumber, err)
+	}
+
+	return &MultipartPart{
+		PartNumber: partNumber,
+		ETag:       blockID, // Using blockID as ETag for consistency
+	}, nil
+}
+
+// Commit finalizes the block list for the blob.
+func (p *AzureProvider) Commit(ctx context.Context, uploadID *MultipartUploadID, parts []MultipartPart) error {
+	blockIDs := make([]string, len(parts))
+	for i, part := range parts {
+		blockIDs[i] = part.ETag
+	}
+
+	client := p.blockBlobClient(p.container, uploadID.Path)
+	_, err := client.CommitBlockList(ctx, blockIDs, nil)
+	if err != nil {
+		return fmt.Errorf("failed to commit block list: %w", err)
+	}
+	return nil
+}
+
+// Abort is a no-op for Azure as staged blocks expire automatically, 
+// but we implement it to satisfy the interface.
+func (p *AzureProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
+	return nil
+}
+
+// base64EncodeBlockID generates a 64-character base64 string from a part number.
+func base64EncodeBlockID(partNumber int32) string {
+	// Block IDs must be same length for all blocks in a blob.
+	// We use a 10-digit zero-padded string.
+	raw := fmt.Sprintf("%010d", partNumber)
+	return strings.TrimRight(fmt.Sprintf("%s", b64.StdEncoding.EncodeToString([]byte(raw))), "=")
 }
