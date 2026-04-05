@@ -3,6 +3,7 @@
 pub mod r2;
 pub mod gcs;
 pub mod gcs_native;
+pub mod azure;
 pub mod s3;
 pub mod spaces;
 pub mod wasabi;
@@ -14,6 +15,7 @@ pub use s3::{S3Provider, S3ProviderOptions};
 pub use r2::R2Provider;
 pub use gcs::GCSProvider;
 pub use gcs_native::{GcsNativeProvider, GcsNativeProviderOptions};
+pub use azure::{AzureProvider, AzureProviderOptions};
 pub use spaces::SpacesProvider;
 pub use wasabi::WasabiProvider;
 pub use minio::MinioProvider;
