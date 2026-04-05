@@ -4,7 +4,7 @@ use crate::config::{Config, GcsBackend, Provider};
 use crate::error::Result;
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::path::{Category, DefaultResolver, PathResolver};
-use crate::pipeline::{BroadcastTarget, MultipartSink};
+use crate::pipeline::BroadcastTarget;
 use crate::presign::PresignedUrl;
 use crate::provider::{
     AzureProvider, AzureProviderOptions, B2Provider, GCSProvider, GcsNativeProvider,
