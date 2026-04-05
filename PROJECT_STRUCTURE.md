@@ -116,7 +116,7 @@ Note: the Rust side has since been split into `rust/storefront-core/` and `rust/
 | `presign.go` | PresignedURL struct, TTL helpers |
 | `errors.go` | Custom error types (ErrorType enum) |
 | `provider/provider.go` | Provider interface definition |
-| `provider/{r2,gcs,s3,local}.go` | Implementation stubs for each provider |
+| `provider/{azure,r2,gcs,gcs_native,s3,spaces,wasabi,minio,b2,local}.go` | Provider implementations, native backends, and S3-compatible presets |
 
 ### Rust Packages (`rust/`)
 

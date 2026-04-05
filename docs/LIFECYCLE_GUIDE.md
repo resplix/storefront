@@ -1,6 +1,6 @@
 # Lifecycle Guide
 
-This guide explains the current `storefront-rs` lifecycle utility.
+This guide explains the current Storefront lifecycle utility in the Rust and Go implementations.
 
 The design is intentionally boring:
 
@@ -103,17 +103,17 @@ That makes lifecycle safer because:
 
 ## What Storefront Does Today
 
-Today, `storefront-rs` exposes a lifecycle utility, not a full policy engine.
+Today, Storefront exposes a lifecycle utility, not a full policy engine.
 
 Storefront currently gives you:
 
-- `Client::list(prefix)`
-- `Client::stat(path)`
-- `Client::copy(request)`
-- `Client::delete(path)`
-- `Client::capabilities()`
-- `Client::restore(path)` for native restore-capable backends
-- `LifecycleService` for `list`, `inspect`, `transition`, `delete`, and `restore`
+- `Client::list(prefix)` / `Client.List(prefix)`
+- `Client::stat(path)` / `Client.Stat(path)`
+- `Client::copy(request)` / `Client.Copy(request)`
+- `Client::delete(path)` / `Client.Delete(path)`
+- `Client::capabilities()` / `Client.Capabilities()`
+- `Client::restore(path)` / `Client.Restore(path)` for native restore-capable backends
+- `LifecycleService` in both languages for `list`, `inspect`, `transition`, `delete`, and `restore`
 
 Storefront does **not** currently do these things automatically:
 
@@ -145,6 +145,16 @@ pub struct TierRouting {
 If a bucket is configured for the requested tier, `LifecycleService` uses copy-plus-delete.
 
 If no tier bucket is configured and the provider supports native tiering, Storefront uses the provider-native transition path.
+
+The same idea in Go:
+
+```go
+storage.TierRouting{
+    WarmBucket:    "media-warm",
+    ColdBucket:    "media-cold",
+    ArchiveBucket: "media-archive",
+}
+```
 
 ## Example: Native Tiering on S3
 
@@ -180,6 +190,45 @@ What happens here:
 - no `archive_bucket` is configured
 - S3 reports `native_tiering = true`
 - Storefront performs a native tier transition in the same bucket
+
+## Example: Native Tiering in Go
+
+```go
+package main
+
+import (
+    "context"
+
+    "github.com/Resplix/storefront/go/storage"
+)
+
+func main() {
+    cfg := storage.NewConfig(storage.ProviderAzure, "media-container").WithCredentials(map[string]interface{}{
+        "account_name": "your-storage-account",
+    })
+
+    client, err := storage.NewClient(context.Background(), cfg)
+    if err != nil {
+        panic(err)
+    }
+
+    lifecycle := storage.NewLifecycleService(client, storage.TierRouting{})
+
+    err = lifecycle.TransitionObject(context.Background(), storage.TransitionRequest{
+        Path:   "user-123/uploads/video.mp4",
+        ToTier: storage.StorageTierArchive,
+    })
+    if err != nil {
+        panic(err)
+    }
+}
+```
+
+What happens here:
+
+- no archive bucket is configured
+- Azure reports `native_tiering = true`
+- Storefront asks Azure Blob to move the object into the `Archive` tier in the same container
 
 ## Example: Managed Tiering on R2
 
@@ -325,3 +374,4 @@ Use managed tier buckets when:
 - [docs/PROVIDER_CAPABILITIES.md](./PROVIDER_CAPABILITIES.md)
 - [README.md](../README.md)
 - [rust/storefront-rs/src/lifecycle/mod.rs](../rust/storefront-rs/src/lifecycle/mod.rs)
+- [go/storage/lifecycle.go](../go/storage/lifecycle.go)

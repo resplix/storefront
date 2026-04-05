@@ -1,6 +1,6 @@
 # Provider Capabilities
 
-This note is the reference for how `storefront-rs` should describe backend behavior through `Client::capabilities()`.
+This note is the reference for how Storefront should describe backend behavior through `Client::capabilities()` / `Client.Capabilities()`.
 
 The goal is boring infra:
 
@@ -11,6 +11,12 @@ The goal is boring infra:
 Capability values should describe the current Storefront backend surface, not marketing copy and not future intent.
 
 Verified against provider docs on April 5, 2026.
+
+The Rust and Go implementations now share the same capability model and provider-family split:
+
+- native providers stay separate when their control plane materially differs
+- S3-compatible providers reuse the shared S3 transport with capability overrides
+- lifecycle code branches on capabilities, not marketing names
 
 ## Capability Contract
 
@@ -47,11 +53,11 @@ In the current Rust lifecycle utility:
 - `LifecycleService::restore_object()` uses native restore first when `restore_supported = true`
 - otherwise it falls back to copy-back restore using configured tier buckets
 
-## Current Rust Backends
+## Current Backends
 
 | Backend | Class | List | Stat | Copy | Delete | Native Tiering | Restore | Presign | Multipart | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Azure Blob | `AzureNative` | yes | yes | yes | yes | yes | yes | no | no | Native tier changes and archive rehydration; current Storefront backend does not expose SAS/presign yet. |
+| Azure Blob | `AzureNative` | yes | yes | yes | yes | yes | yes | no | no | Native tier changes and archive rehydration; current Storefront Azure backends do not expose SAS/presign yet. |
 | AWS S3 | `S3Compatible` | yes | yes | yes | yes | yes | yes | yes | yes | Best fit for native class transitions and Glacier-style restore flows. |
 | Cloudflare R2 | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Storefront currently treats lifecycle transitions as managed copy/delete work. |
 | GCS via S3/HMAC | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Good interoperability path, but not the full native GCS feature set. |
@@ -206,10 +212,11 @@ These are planning notes, not promises.
 
 Azure is now a real native backend in `storefront-rs`.
 
-The current implementation uses:
+The current implementations use:
 
 - `Provider::Azure`
 - `DefaultAzureCredential` for authentication
+- in Go, `credentials.connection_string` is also supported for the native Azure Blob backend
 - native access-tier transitions through Azure Blob tier APIs
 - native archive rehydration through the same tier surface
 
@@ -259,6 +266,8 @@ Backblaze supports both a native API and an S3-compatible API. For Storefront, t
 - Azure Blob tier management: https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-online-manage
 - Azure Blob rehydration: https://learn.microsoft.com/en-us/azure/storage/blobs/archive-rehydrate-to-online-tier
 - Azure SAS overview: https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview
+- Azure Go `azblob` SDK: https://pkg.go.dev/github.com/Azure/azure-sdk-for-go/sdk/storage/azblob
+- Azure Go `azidentity` SDK: https://pkg.go.dev/github.com/Azure/azure-sdk-for-go/sdk/azidentity
 - DigitalOcean Spaces overview: https://docs.digitalocean.com/products/spaces/
 - Wasabi lifecycle policies: https://docs.wasabi.com/v1/docs/how-do-i-configure-object-lifecycle-policies-with-wasabi
 - Wasabi lifecycle workflow/security notes: https://docs.wasabi.com/docs/lifecycle-workflow-and-security-considerations

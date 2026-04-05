@@ -121,7 +121,7 @@ npm install @Resplix/storefront-node
 pip install storefront-py
 ```
 
-Config templates live in [config/example.yaml](config/example.yaml), [config/dev.yaml](config/dev.yaml), and [config/prod.yaml](config/prod.yaml). They now include preset notes for `digitalocean_spaces`, `wasabi`, `minio`, and `backblaze_b2`.
+Config templates live in [config/example.yaml](config/example.yaml), [config/dev.yaml](config/dev.yaml), and [config/prod.yaml](config/prod.yaml). They now include preset notes for `azure`, `digitalocean_spaces`, `wasabi`, `minio`, and `backblaze_b2`.
 
 ---
 
@@ -134,40 +134,43 @@ package main
 
 import (
     "context"
-    "github.com/Resplix/storefront/go"
+    "fmt"
+    "time"
+
+    "github.com/Resplix/storefront/go/storage"
 )
 
 func main() {
-    // Initialize with R2
-    client, err := storefront.NewClient(context.Background(), &storefront.Config{
-        Provider: "r2",
-        Bucket:   "media-production",
-        Credentials: storefront.R2Credentials{
-            AccountID:      "your-account-id",
-            AccessKeyID:    "your-access-key",
-            AccessKeySecret: "your-secret-key",
-        },
+    cfg := storage.NewConfig(storage.ProviderR2, "media-production").WithCredentials(map[string]interface{}{
+        "account_id": "your-account-id",
+        "access_key": "your-access-key",
+        "secret_key": "your-secret-key",
     })
+
+    client, err := storage.NewClient(context.Background(), cfg)
     if err != nil {
         panic(err)
     }
 
     // Generate a path for user avatar
-    path := client.PathFor(
+    path, err := client.PathFor(
         "user-123",
-        storefront.CategoryAvatars,
+        storage.CategoryAvatars,
         "avatar.jpg",
     )
+    if err != nil {
+        panic(err)
+    }
     // → "user-123/avatars/2025-03/550e8400-e29b-41d4-a716-446655440000.jpg"
 
     // Upload with presigned URL (client-side direct upload)
-    presignedURL, err := client.PresignUpload(context.Background(), path, 1*time.Hour)
+    presignedURL, err := client.PresignUpload(context.Background(), path, time.Hour)
     if err != nil {
         panic(err)
     }
 
     // Your frontend posts directly to presignedURL
-    println(presignedURL)
+    fmt.Println(presignedURL.URL)
 }
 ```
 
@@ -298,21 +301,21 @@ policies := storefront.LifecyclePolicies{
 client.ApplyPolicies(context.Background(), policies)
 ```
 
-The placeholder policy API above is being replaced in `storefront-rs` with a simpler lifecycle utility model:
+The old placeholder policy API is being replaced with a simpler lifecycle utility model in both the Rust and Go implementations:
 
 - your app or cronjob decides what is stale by querying its own database
 - Storefront inspects, copies, deletes, and restores the storage objects
 - tier transitions happen either by cross-bucket copy or provider-native storage class copy
 - restores happen either through a provider-native restore flow or by copying the object back from a colder bucket
 
-Current Rust lifecycle utility surface:
+Current lifecycle utility surface:
 
-- `Client::list(prefix)` to find candidate objects
-- `Client::stat(path)` to inspect size, ETag, storage class, and last modified time
-- `Client::copy(request)` to move or tier objects
-- `Client::capabilities()` to understand what a provider can do
-- `Client::restore(path)` to trigger a provider-native restore when available
-- `LifecycleService` for `inspect`, `delete`, `transition`, and `restore`
+- `Client::list(prefix)` / `Client.List(prefix)` to find candidate objects
+- `Client::stat(path)` / `Client.Stat(path)` to inspect size, ETag, storage class, and last modified time
+- `Client::copy(request)` / `Client.Copy(request)` to move or tier objects
+- `Client::capabilities()` / `Client.Capabilities()` to understand what a provider can do
+- `Client::restore(path)` / `Client.Restore(path)` to trigger a provider-native restore when available
+- `LifecycleService` in both languages for `inspect`, `delete`, `transition`, and `restore`
 
 The lifecycle guide lives in [docs/LIFECYCLE_GUIDE.md](docs/LIFECYCLE_GUIDE.md). It covers:
 
@@ -336,11 +339,12 @@ The same rule now applies to the broader S3-compatible family:
 - their presets differ mostly by endpoint defaults and capability profiles
 - `MinIO` is intentionally conservative in the current preset because lifecycle tiering and restore behavior depend on how the deployment is configured
 
-Azure now follows the native-backend path as well:
+Azure now follows the native-backend path in both languages as well:
 
 - `Provider::Azure` uses Azure Blob Storage with `DefaultAzureCredential`
+- the Go Azure backend also accepts `credentials.connection_string` when you want one explicit connection string instead of ambient Azure identity
 - native tier transitions and archive rehydration are exposed through the provider surface
-- SAS/presign URLs are still intentionally left out of the current `storefront-rs` Azure backend
+- SAS/presign URLs are still intentionally left out of the current Storefront Azure backends
 
 ```rust
 use storefront::{
