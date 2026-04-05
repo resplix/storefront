@@ -13,6 +13,7 @@ credentials:
   credentials_file: "${GCS_CREDENTIALS_FILE:}"
   project_id: "${GCS_PROJECT_ID:}"
   account_name: "${AZURE_STORAGE_ACCOUNT:}"
+  connection_string: "${AZURE_STORAGE_CONNECTION_STRING:}"
   s3_endpoint: "${STORAGE_S3_ENDPOINT:}"
 
 presign_expires_default: 3600
@@ -32,4 +33,5 @@ logging:
 # - For R2, also set R2_ACCOUNT_ID.
 # - For GCS native, set STORAGE_PROVIDER=gcs and STORAGE_GCS_BACKEND=googlenative.
 # - For Azure Blob, set STORAGE_PROVIDER=azure and AZURE_STORAGE_ACCOUNT, then authenticate with Azure CLI, env credentials, or managed identity.
+# - Alternatively set AZURE_STORAGE_CONNECTION_STRING for connection-string based Azure Blob auth.
 # - For MinIO and Backblaze B2, set STORAGE_ENDPOINT or STORAGE_S3_ENDPOINT explicitly.
