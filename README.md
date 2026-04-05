@@ -314,6 +314,13 @@ Current Rust lifecycle utility surface:
 - `Client::restore(path)` to trigger a provider-native restore when available
 - `LifecycleService` for `inspect`, `delete`, `transition`, and `restore`
 
+The lifecycle guide lives in [docs/LIFECYCLE_GUIDE.md](docs/LIFECYCLE_GUIDE.md). It covers:
+
+- when transitions stay in the same bucket vs move to another bucket
+- how `TierRouting` works for managed tier buckets
+- what your app still needs to track today for restore and tier-aware reads
+- end-to-end examples for native and managed lifecycle flows
+
 For local development, `Provider::Local` now uses `credentials.base_path` as the filesystem root and stores objects under `{base_path}/{bucket}/...`, which makes lifecycle copy/delete flows easy to exercise without cloud credentials.
 
 Provider-specific notes, backend capability tradeoffs, and source links live in [docs/PROVIDER_CAPABILITIES.md](docs/PROVIDER_CAPABILITIES.md). That document also captures the important distinction between:

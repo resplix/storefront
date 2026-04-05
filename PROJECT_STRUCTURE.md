@@ -86,6 +86,7 @@ Note: the Rust side has since been split into `rust/storefront-core/` and `rust/
 | File | Purpose |
 |------|---------|
 | `README.md` | Main project documentation, hero, quick start |
+| `docs/LIFECYCLE_GUIDE.md` | Lifecycle utility guide with tiering and restore examples |
 | `Makefile` | Build, test, fmt, lint automation |
 | `.gitignore` | Git ignore patterns (Go + Rust) |
 | `DEVELOPMENT.md` | Setup, folder structure, dev workflow |
