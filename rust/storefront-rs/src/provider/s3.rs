@@ -26,6 +26,7 @@ use tokio::io::AsyncReadExt;
 use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 
 /// Config for S3-compatible provider.
+#[derive(Clone)]
 pub struct S3Provider {
     client: S3Client,
     bucket: String,
@@ -432,6 +433,10 @@ impl StorageProvider for S3Provider {
         };
 
         Ok(signed_url)
+    }
+
+    fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
+        Some(Arc::new(self.clone()))
     }
 }
 

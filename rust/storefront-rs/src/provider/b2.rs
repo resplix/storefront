@@ -12,6 +12,7 @@ use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
 /// Backblaze B2 wrapper around the generic S3 provider.
+#[derive(Clone)]
 pub struct B2Provider {
     inner: S3Provider,
 }
@@ -112,6 +113,10 @@ impl StorageProvider for B2Provider {
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
         self.inner.presign_url(path, method, expires_in).await
+    }
+
+    fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
+        Some(Arc::new(self.clone()))
     }
 }
 

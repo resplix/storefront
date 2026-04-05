@@ -14,6 +14,7 @@ use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 
 /// Local filesystem storage provider.
+#[derive(Clone)]
 pub struct LocalProvider {
     root: PathBuf,
 }
@@ -280,5 +281,66 @@ impl StorageProvider for LocalProvider {
             "local provider does not support presigned urls for {}",
             path
         )))
+    }
+
+    fn as_multipart_sink(&self) -> Option<Arc<dyn crate::pipeline::MultipartSink>> {
+        Some(Arc::new(self.clone()))
+    }
+}
+
+#[async_trait]
+impl crate::pipeline::MultipartSink for LocalProvider {
+    async fn begin(&self, path: &str) -> Result<crate::pipeline::MultipartUploadId> {
+        let upload_id = uuid::Uuid::new_v4().to_string();
+        Ok(crate::pipeline::MultipartUploadId {
+            upload_id,
+            path: path.to_string(),
+        })
+    }
+
+    async fn upload_part(
+        &self,
+        upload_id: &crate::pipeline::MultipartUploadId,
+        part_number: u32,
+        data: Arc<[u8]>,
+    ) -> Result<crate::pipeline::MultipartPart> {
+        let part_path = self.root.join(".tmp").join(&upload_id.upload_id).join(format!("part-{}", part_number));
+        Self::ensure_parent_directory(&part_path).await?;
+
+        fs::write(&part_path, &data).await?;
+
+        Ok(crate::pipeline::MultipartPart {
+            part_number,
+            etag: None,
+        })
+    }
+
+    async fn commit(
+        &self,
+        upload_id: &crate::pipeline::MultipartUploadId,
+        parts: Vec<crate::pipeline::MultipartPart>,
+    ) -> Result<()> {
+        let final_path = self.resolve_path(None, &upload_id.path)?;
+        Self::ensure_parent_directory(&final_path).await?;
+
+        let mut file = fs::File::create(&final_path).await?;
+        let tmp_dir = self.root.join(".tmp").join(&upload_id.upload_id);
+
+        for part in parts {
+            let part_path = tmp_dir.join(format!("part-{}", part.part_number));
+            let mut part_file = fs::File::open(&part_path).await?;
+            tokio::io::copy(&mut part_file, &mut file).await?;
+        }
+
+        file.flush().await?;
+        let _ = fs::remove_dir_all(tmp_dir).await;
+
+        Ok(())
+    }
+
+    async fn abort(&self, upload_id: &crate::pipeline::MultipartUploadId) -> Result<()> {
+        let tmp_dir = self.root.join(".tmp").join(&upload_id.upload_id);
+        let _ = fs::remove_dir_all(tmp_dir).await;
+        Ok(())
     }
 }

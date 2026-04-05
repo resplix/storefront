@@ -9,7 +9,8 @@ use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
-/// GCS wrapper around generic S3 provider.
+/// Google Cloud Storage wrapper around the generic S3 provider.
+#[derive(Clone)]
 pub struct GCSProvider {
     inner: S3Provider,
 }
@@ -17,7 +18,6 @@ pub struct GCSProvider {
 impl GCSProvider {
     pub async fn new(bucket: &str, access_key: &str, secret_key: &str) -> Result<Self> {
         let endpoint = "https://storage.googleapis.com".to_string();
-
         let inner = S3Provider::new(S3ProviderOptions {
             endpoint,
             region: "auto".to_string(),
@@ -98,6 +98,10 @@ impl StorageProvider for GCSProvider {
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
         self.inner.presign_url(path, method, expires_in).await
+    }
+
+    fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
+        Some(Arc::new(self.clone()))
     }
 }
 

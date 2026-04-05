@@ -9,15 +9,14 @@ use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, S3Provider, S3ProviderOptions, StorageProvider};
 
-/// R2 wrapper around the generic S3Provider
+/// Cloudflare R2 provider implementation.
+#[derive(Clone)]
 pub struct R2Provider {
     inner: S3Provider,
 }
 
 impl R2Provider {
-    pub async fn new(account_id: &str, bucket: &str, access_key: &str, secret_key: &str, is_eu: bool, is_fedramp: bool) -> Result<Self> {
-        //can be a .eu domain so we are better of passing endpoint as a parameter
-        //There are two primary endpoint formats for Cloudflare R2:
+    pub async fn new(account_id: &str, access_key: &str, secret_key: &str, bucket: &str, is_eu: bool, is_fedramp: bool) -> Result<Self> {
         //Default (Global/US) Endpoint: https://<ACCOUNT_ID>.r2.cloudflarestorage.com 
         //EU Jurisdiction Endpoint: https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com 
 
@@ -117,6 +116,10 @@ impl StorageProvider for R2Provider {
 
     async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
         self.inner.presign_url(path, method, expires_in).await
+    }
+
+    fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
+        Some(Arc::new(self.clone()))
     }
 }
 
