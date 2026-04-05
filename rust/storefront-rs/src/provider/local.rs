@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::sync::Arc;
 
 use crate::error::Result;
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
