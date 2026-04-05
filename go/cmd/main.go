@@ -14,6 +14,11 @@ var (
 	bucket      string
 	accessKey   string
 	secretKey   string
+	accountID   string
+	accountName string
+	connectionString string
+	endpoint    string
+	region      string
 	filePath    string
 	storagePath string
 	outputPath  string
@@ -29,10 +34,15 @@ func main() {
 			upload()
 		},
 	}
-	uploadCmd.Flags().StringVarP(&provider, "provider", "p", "", "Storage provider (s3, r2, gcs)")
+	uploadCmd.Flags().StringVarP(&provider, "provider", "p", "", "Storage provider (s3, azure, r2, gcs, digitalocean_spaces, wasabi, minio, backblaze_b2, local)")
 	uploadCmd.Flags().StringVarP(&bucket, "bucket", "b", "", "Bucket name")
 	uploadCmd.Flags().StringVarP(&accessKey, "access-key", "", "", "Access key")
 	uploadCmd.Flags().StringVarP(&secretKey, "secret-key", "", "", "Secret key")
+	uploadCmd.Flags().StringVarP(&accountID, "account-id", "", "", "Account identifier for R2")
+	uploadCmd.Flags().StringVarP(&accountName, "account-name", "", "", "Account name for Azure Blob")
+	uploadCmd.Flags().StringVarP(&connectionString, "connection-string", "", "", "Connection string for Azure Blob")
+	uploadCmd.Flags().StringVarP(&endpoint, "endpoint", "", "", "Custom endpoint for S3-compatible providers")
+	uploadCmd.Flags().StringVarP(&region, "region", "", "", "Provider region")
 	uploadCmd.Flags().StringVarP(&filePath, "file", "f", "", "File to upload")
 	uploadCmd.Flags().StringVarP(&storagePath, "path", "t", "", "Storage path")
 	uploadCmd.MarkFlagRequired("provider")
@@ -51,6 +61,11 @@ func main() {
 	downloadCmd.Flags().StringVarP(&bucket, "bucket", "b", "", "Bucket name")
 	downloadCmd.Flags().StringVarP(&accessKey, "access-key", "", "", "Access key")
 	downloadCmd.Flags().StringVarP(&secretKey, "secret-key", "", "", "Secret key")
+	downloadCmd.Flags().StringVarP(&accountID, "account-id", "", "", "Account identifier for R2")
+	downloadCmd.Flags().StringVarP(&accountName, "account-name", "", "", "Account name for Azure Blob")
+	downloadCmd.Flags().StringVarP(&connectionString, "connection-string", "", "", "Connection string for Azure Blob")
+	downloadCmd.Flags().StringVarP(&endpoint, "endpoint", "", "", "Custom endpoint for S3-compatible providers")
+	downloadCmd.Flags().StringVarP(&region, "region", "", "", "Provider region")
 	downloadCmd.Flags().StringVarP(&storagePath, "path", "t", "", "Storage path")
 	downloadCmd.Flags().StringVarP(&outputPath, "output", "o", "", "Output file")
 	downloadCmd.MarkFlagRequired("provider")
@@ -72,9 +87,14 @@ func upload() {
 		Provider: storage.Provider(provider),
 		Bucket:   bucket,
 		Credentials: map[string]interface{}{
-			"access_key_id":     accessKey,
-			"secret_access_key": secretKey,
+			"access_key": accessKey,
+			"secret_key": secretKey,
+			"account_id": accountID,
+			"account_name": accountName,
+			"connection_string": connectionString,
 		},
+		Endpoint: endpoint,
+		Region:   region,
 	}
 
 	client, err := storage.NewClient(context.Background(), config)
@@ -104,9 +124,14 @@ func download() {
 		Provider: storage.Provider(provider),
 		Bucket:   bucket,
 		Credentials: map[string]interface{}{
-			"access_key_id":     accessKey,
-			"secret_access_key": secretKey,
+			"access_key": accessKey,
+			"secret_key": secretKey,
+			"account_id": accountID,
+			"account_name": accountName,
+			"connection_string": connectionString,
 		},
+		Endpoint: endpoint,
+		Region:   region,
 	}
 
 	client, err := storage.NewClient(context.Background(), config)
