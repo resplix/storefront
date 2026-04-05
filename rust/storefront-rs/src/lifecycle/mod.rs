@@ -50,11 +50,11 @@ pub struct CopyRequest {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TierRouting {
     #[serde(default)]
-    pub warm_bucket: Option<String>,
+    pub warm_bucket: Option<String>,//by default the bucket is warm
     #[serde(default)]
-    pub cold_bucket: Option<String>,
+    pub cold_bucket: Option<String>,//cold tier is for objects that are infrequently accessed but require faster retrieval than archive tier
     #[serde(default)]
-    pub archive_bucket: Option<String>,
+    pub archive_bucket: Option<String>,//archive tier is for objects that are rarely accessed and can tolerate longer retrieval times, often used for long-term storage and backup or compliance purposes even pending deletion scenarios
 }
 
 impl TierRouting {
