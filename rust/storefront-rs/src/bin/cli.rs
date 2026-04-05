@@ -14,12 +14,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .subcommand(
             Command::new("upload")
                 .about("Upload a file")
-                .arg(Arg::new("provider").short('p').long("provider").value_name("PROVIDER").help("Storage provider (s3, r2, gcs, spaces, wasabi, minio, b2)").required(true))
+                .arg(Arg::new("provider").short('p').long("provider").value_name("PROVIDER").help("Storage provider (s3, r2, gcs, azure, spaces, wasabi, minio, b2)").required(true))
                 .arg(Arg::new("bucket").short('b').long("bucket").value_name("BUCKET").help("Bucket name").required(true))
                 .arg(Arg::new("file").short('f').long("file").value_name("FILE").help("File to upload").required(true))
                 .arg(Arg::new("path").short('t').long("path").value_name("PATH").help("Storage path").required(true))
                 .arg(Arg::new("access_key").long("access-key").value_name("KEY").help("Access key"))
                 .arg(Arg::new("secret_key").long("secret-key").value_name("KEY").help("Secret key"))
+                .arg(Arg::new("account_name").long("account-name").value_name("NAME").help("Azure Storage account name"))
                 .arg(Arg::new("region").long("region").value_name("REGION").help("Provider region"))
                 .arg(Arg::new("endpoint").long("endpoint").value_name("URL").help("Custom S3-compatible endpoint"))
         )
@@ -32,6 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .arg(Arg::new("output").short('o').long("output").value_name("FILE").help("Output file").required(true))
                 .arg(Arg::new("access_key").long("access-key").value_name("KEY").help("Access key"))
                 .arg(Arg::new("secret_key").long("secret-key").value_name("KEY").help("Secret key"))
+                .arg(Arg::new("account_name").long("account-name").value_name("NAME").help("Azure Storage account name"))
                 .arg(Arg::new("region").long("region").value_name("REGION").help("Provider region"))
                 .arg(Arg::new("endpoint").long("endpoint").value_name("URL").help("Custom S3-compatible endpoint"))
         )
@@ -48,6 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "s3" => Provider::S3,
                 "r2" => Provider::R2,
                 "gcs" => Provider::GCS,
+                "azure" => Provider::Azure,
                 "spaces" | "digitalocean-spaces" | "digitalocean_spaces" => Provider::DigitalOceanSpaces,
                 "wasabi" => Provider::Wasabi,
                 "minio" => Provider::Minio,
@@ -61,6 +64,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(key) = sub_matches.get_one::<String>("secret_key") {
                 credentials.insert("secret_key".to_string(), key.clone());
+            }
+            if let Some(account_name) = sub_matches.get_one::<String>("account_name") {
+                credentials.insert("account_name".to_string(), account_name.clone());
             }
             if let Some(endpoint) = sub_matches.get_one::<String>("endpoint") {
                 credentials.insert("s3_endpoint".to_string(), endpoint.clone());
@@ -95,6 +101,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "s3" => Provider::S3,
                 "r2" => Provider::R2,
                 "gcs" => Provider::GCS,
+                "azure" => Provider::Azure,
                 "spaces" | "digitalocean-spaces" | "digitalocean_spaces" => Provider::DigitalOceanSpaces,
                 "wasabi" => Provider::Wasabi,
                 "minio" => Provider::Minio,
@@ -108,6 +115,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             if let Some(key) = sub_matches.get_one::<String>("secret_key") {
                 credentials.insert("secret_key".to_string(), key.clone());
+            }
+            if let Some(account_name) = sub_matches.get_one::<String>("account_name") {
+                credentials.insert("account_name".to_string(), account_name.clone());
             }
             if let Some(endpoint) = sub_matches.get_one::<String>("endpoint") {
                 credentials.insert("s3_endpoint".to_string(), endpoint.clone());
