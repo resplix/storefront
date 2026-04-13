@@ -48,7 +48,7 @@ impl StorageProvider for SpacesProvider {
     async fn upload(
         &self,
         path: &str,
-        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
         content_length: Option<u64>,
     ) -> Result<String> {
         self.inner.upload(path, data, content_length).await
@@ -57,7 +57,7 @@ impl StorageProvider for SpacesProvider {
     async fn upload_multi_part(
         &self,
         path: &str,
-        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
         part_size_mb: u64,
     ) -> Result<String> {
         self.inner.upload_multi_part(path, data, part_size_mb).await

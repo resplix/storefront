@@ -120,13 +120,12 @@ impl StorageProvider for S3Provider {
     async fn upload(
         &self, 
         path: &str, 
-        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         content_length: Option<u64>,
     ) -> Result<String> {
         let stream = ReaderStream::new(data);
         
-        let hyper_body = hyper::Body::wrap_stream(stream);
-        let body = ByteStream::from_body_0_4(hyper_body);
+        let body = ByteStream::from_body_0_4(stream);
 
         let mut req = self.client
             .put_object()
@@ -148,8 +147,8 @@ impl StorageProvider for S3Provider {
     async fn upload_multi_part(
         &self, 
         path: &str, 
-        mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
-        part_size_mb: u64,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
+        part_size: u64,
     ) -> Result<String> {
         let bucket = &self.bucket;
         let key = path;

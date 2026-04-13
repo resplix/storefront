@@ -141,7 +141,7 @@ impl StorageProvider for AzureProvider {
     async fn upload(
         &self,
         path: &str,
-        mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        mut data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
         let mut buf = Vec::new();
@@ -160,7 +160,7 @@ impl StorageProvider for AzureProvider {
     async fn upload_multi_part(
         &self,
         path: &str,
-        data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
         _part_size_mb: u64,
     ) -> Result<String> {
         // Block blob staging is handled by MultipartSink; this falls back to simple upload.

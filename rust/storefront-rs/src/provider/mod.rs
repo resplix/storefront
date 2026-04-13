@@ -82,7 +82,7 @@ pub trait StorageProvider: Send + Sync {
     async fn upload(
         &self, 
         path: &str, 
-        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         content_length: Option<u64>,
     ) -> Result<String>;
 
@@ -94,7 +94,7 @@ pub trait StorageProvider: Send + Sync {
     async fn upload_multi_part(
         &self, 
         path: &str, 
-        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         part_size: u64,
     ) -> Result<String>;
 

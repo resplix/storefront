@@ -255,7 +255,7 @@ impl Client {
     /// Upload data to storage from an AsyncRead source (zero-copy streaming).
     pub async fn upload<R>(&self, path: &str, data: R, content_length: Option<u64>) -> Result<String>
     where
-        R: AsyncRead + Send + Unpin + 'static,
+        R: AsyncRead + Send + Sync + Unpin + 'static,
     {
         const DEFAULT_PART_SIZE_MB: u64 = 5; // 5MB
         const MAX_DIRECT_UPLOAD_SIZE: u64 = 5 * 1024 * 1024 * 1024; // 5GB
@@ -282,7 +282,7 @@ impl Client {
     /// Upload data using multipart strategy explicitly.
     pub async fn upload_multi_part<R>(&self, path: &str, data: R, part_size_mb: u64) -> Result<String>
     where
-        R: AsyncRead + Send + Unpin + 'static,
+        R: AsyncRead + Send + Sync + Unpin + 'static,
     {
         tracing::info!("Starting explicit multipart upload for path: {} (part size: {}MB)", path, part_size_mb);
         self.provider.upload_multi_part(path, Box::new(data), part_size_mb).await

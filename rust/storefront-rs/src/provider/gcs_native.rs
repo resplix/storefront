@@ -112,7 +112,7 @@ impl StorageProvider for GcsNativeProvider {
     async fn upload(
         &self,
         path: &str,
-        mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        mut data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
         let mut buf = Vec::new();
@@ -133,7 +133,7 @@ impl StorageProvider for GcsNativeProvider {
     async fn upload_multi_part(
         &self,
         path: &str,
-        mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
+        mut data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
         _part_size_mb: u64,
     ) -> Result<String> {
         // v1.10.0 write_object handles chunked uploads internally via send_buffered.

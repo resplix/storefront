@@ -158,7 +158,7 @@ impl StorageProvider for LocalProvider {
     async fn upload(
         &self,
         path: &str,
-        mut data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
         let full_path = self.resolve_path(None, path)?;
@@ -182,7 +182,7 @@ impl StorageProvider for LocalProvider {
     async fn upload_multi_part(
         &self,
         path: &str,
-        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         _part_size_mb: u64,
     ) -> Result<String> {
         self.upload(path, data, None).await
