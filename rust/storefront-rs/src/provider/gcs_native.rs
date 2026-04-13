@@ -8,6 +8,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use google_cloud_storage::http::resumable_upload_client::{ChunkSize, UploadStatus};
 use google_cloud_storage::http::objects::upload::{Media, UploadObjectRequest, UploadType};
 use google_cloud_storage::client::Client;
+use request;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
@@ -47,6 +48,11 @@ impl GcsNativeProvider {
             .map_err(|e| Error::Provider(format!("gcs control client init failed: {e}")))?;
 
         Ok(Self { storage, control, bucket: opts.bucket })
+    }
+        // Add a helper method to create a resumable upload client from a session URL
+    fn create_resumable_client(&self, session_url: String) -> ResumableUploadClient {
+        let http_client = reqwest::Client::new();
+        ResumableUploadClient::new(session_url, http_client)
     }
 
     /// StorageControl requires bucket in "projects/_/buckets/<name>" form.
