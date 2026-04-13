@@ -2,23 +2,23 @@
 ///
 /// Uses the official Azure SDK with per-request clients:
 /// - `BlobClient`: single-blob operations (upload, download, delete, get_properties, set_tier)
-/// - `BlockBlobClient`: block-level operations (stage_block, commit_block_list, upload_blob_from_url)
+/// - `BlockBlobClient`: block-level operations (stage_block, commit_block_list)
 /// - `BlobContainerClient`: container-level listing
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use azure_core::credentials::TokenCredential;
 use azure_core::http::RequestContent;
-use azure_identity::DefaultAzureCredentialBuilder;
+use azure_identity::DeveloperToolsCredential;
 use azure_storage_blob::{
     BlobClient, BlobClientOptions, BlobContainerClient, BlobContainerClientOptions,
 };
 use azure_storage_blob::clients::{BlockBlobClient, BlockBlobClientOptions};
 use azure_storage_blob::models::{
-    AccessTier, BlobClientSetTierOptions, RehydratePriority,
+    AccessTier, BlobClientGetPropertiesResultHeaders,
+    BlobClientSetTierOptions, RehydratePriority,
     BlockBlobClientStageBlockOptions, BlockBlobClientCommitBlockListOptions,
-    BlockListType,
+    BlockLookupList,
 };
 use chrono::{DateTime, Utc};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -30,8 +30,8 @@ use crate::lifecycle::{
 use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 
-/// The credential type returned by DefaultAzureCredentialBuilder::build().
-type AzureCredential = Arc<dyn TokenCredential>;
+/// The credential type returned by DeveloperToolsCredential::new().
+type AzureCredential = Arc<DeveloperToolsCredential>;
 
 #[derive(Debug, Clone)]
 pub struct AzureProviderOptions {
@@ -59,13 +59,10 @@ impl AzureProvider {
             }
         };
 
-        // azure_identity 0.33.0: build() returns an impl TokenCredential.
-        // We erase into Arc<dyn TokenCredential> for struct-level storage.
-        let credential: AzureCredential = Arc::new(
-            DefaultAzureCredentialBuilder::default()
-                .build()
-                .map_err(|e| Error::Config(format!("azure credential init failed: {e}")))?,
-        );
+        // azure_identity 0.33.0: DeveloperToolsCredential::new(None) returns Result<Arc<Self>>.
+        let credential =
+            DeveloperToolsCredential::new(None)
+                .map_err(|e| Error::Config(format!("azure credential init failed: {e}")))?;
 
         Ok(Self { endpoint, container: opts.container, credential })
     }
@@ -92,6 +89,7 @@ impl AzureProvider {
         .map_err(|e| Error::Provider(format!("azure block blob client init failed: {e}")))
     }
 
+    #[allow(dead_code)]
     fn container_client(&self, container: &str) -> Result<BlobContainerClient> {
         BlobContainerClient::new(
             &self.endpoint,
@@ -207,32 +205,33 @@ impl StorageProvider for AzureProvider {
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
-        // get_properties returns a Response with header-accessor methods.
+        // get_properties returns a Response with header-accessor methods
+        // provided by the BlobClientGetPropertiesResultHeaders trait.
         let response = self
             .current_blob_client(path)?
             .get_properties(None)
             .await
             .map_err(|e| Error::Provider(format!("azure stat failed: {e}")))?;
 
-        let size_bytes = response
+        let size_bytes: u64 = response
             .content_length()
             .ok()
             .flatten()
             .unwrap_or_default();
 
-        let last_modified = response
+        let last_modified: Option<DateTime<Utc>> = response
             .last_modified()
             .ok()
             .flatten()
-            .and_then(|odt: azure_core::time::OffsetDateTime| {
+            .and_then(|odt| {
                 DateTime::<Utc>::from_timestamp(odt.unix_timestamp(), odt.nanosecond())
             });
 
-        let etag = response
+        let etag: Option<String> = response
             .etag()
             .ok()
             .flatten()
-            .map(|e: azure_core::http::Etag| e.to_string());
+            .map(|e| e.to_string());
 
         // access_tier() returns Result<Option<String>, _> (raw header).
         let tier_str: Option<String> = response.access_tier().ok().flatten();
@@ -311,12 +310,12 @@ impl StorageProvider for AzureProvider {
 
         let archive_status: Option<azure_storage_blob::models::ArchiveStatus> =
             response.archive_status().ok().flatten();
-        let archive_label = archive_status
+        let archive_label: Option<String> = archive_status
             .map(|s| format!("{:?}", s).to_ascii_lowercase());
 
         if archive_label
             .as_deref()
-            .map(|s| s.contains("rehydrate"))
+            .map(|s: &str| s.contains("rehydrate"))
             .unwrap_or(false)
         {
             return Ok(RestoreStatus {
@@ -393,16 +392,17 @@ impl MultipartSink for AzureProvider {
 
         // Block IDs must be base64-encoded, consistent length, ≤64 bytes before encoding.
         let block_id_raw = format!("{:08}", part_number);
-        let block_id = base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            block_id_raw.as_bytes(),
-        );
+        let block_id_bytes = block_id_raw.as_bytes();
 
-        let body = RequestContent::from(data.to_vec());
+        let data_vec = data.to_vec();
+        let content_length = data_vec.len() as u64;
+        let body = RequestContent::from(data_vec);
 
+        // stage_block(block_id: &[u8], content_length: u64, body: RequestContent, options: Option<...>)
         block_blob
             .stage_block(
-                block_id,
+                block_id_bytes,
+                content_length,
                 body,
                 Some(BlockBlobClientStageBlockOptions::default()),
             )
@@ -427,26 +427,28 @@ impl MultipartSink for AzureProvider {
         let block_blob = self.current_block_blob_client(&upload_id.path)?;
 
         // Build the ordered block list from the staged blocks.
-        let block_ids: Vec<String> = parts
+        // BlockLookupList.latest expects Option<Vec<Vec<u8>>>.
+        // Block IDs are the raw bytes of the zero-padded part number string.
+        let block_ids: Vec<Vec<u8>> = parts
             .iter()
             .map(|p| {
                 let raw = format!("{:08}", p.part_number);
-                base64::Engine::encode(
-                    &base64::engine::general_purpose::STANDARD,
-                    raw.as_bytes(),
-                )
+                raw.into_bytes()
             })
             .collect();
 
-        // Build a BlockList with "Latest" entries.
-        let block_list = azure_storage_blob::models::BlockList {
-            latest: block_ids,
+        // Build a BlockLookupList with "latest" entries.
+        let block_list = BlockLookupList {
+            latest: Some(block_ids),
             ..Default::default()
         };
 
+        let body = RequestContent::try_from(block_list)
+            .map_err(|e| Error::Provider(format!("azure block list serialization failed: {e}")))?;
+
         block_blob
             .commit_block_list(
-                block_list,
+                body,
                 Some(BlockBlobClientCommitBlockListOptions::default()),
             )
             .await

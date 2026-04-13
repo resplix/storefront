@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use futures::StreamExt;
 use google_cloud_storage::client::{Storage, StorageControl};
 use google_cloud_storage::model::Object;
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -77,14 +76,16 @@ fn nonempty(s: String) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
+/// Convert a google_cloud_wkt::Timestamp to DateTime<Utc>.
+/// Timestamp fields are private — use .seconds() and .nanos() accessor methods.
+/// Also implements TryFrom<Timestamp> for DateTime<Utc>.
+fn ts_to_datetime(ts: &google_cloud_wkt::Timestamp) -> Option<DateTime<Utc>> {
+    DateTime::<Utc>::try_from(*ts).ok()
+}
+
 /// Convert a protobuf Object to our ObjectInfo.
-/// Object fields: name (String), size (i64), etag (String), storage_class (String),
-/// update_time (Option<prost_types::Timestamp>).
 fn to_info(obj: &Object) -> ObjectInfo {
-    let last_modified = obj
-        .update_time
-        .as_ref()
-        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts.seconds, ts.nanos as u32));
+    let last_modified = obj.update_time.as_ref().and_then(ts_to_datetime);
     ObjectInfo {
         path: obj.name.clone(),
         size_bytes: obj.size.max(0) as u64,
@@ -95,10 +96,7 @@ fn to_info(obj: &Object) -> ObjectInfo {
 }
 
 fn to_metadata(obj: &Object) -> ObjectMetadata {
-    let last_modified = obj
-        .update_time
-        .as_ref()
-        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts.seconds, ts.nanos as u32));
+    let last_modified = obj.update_time.as_ref().and_then(ts_to_datetime);
     ObjectMetadata {
         path: obj.name.clone(),
         size_bytes: obj.size.max(0) as u64,
@@ -155,7 +153,7 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        // read_object returns a streaming response via .send().
+        // read_object().send() returns a ReadObjectResponse which is a stream of bytes::Bytes.\n        // We must collect all chunks into a single buffer.
         let mut stream = self
             .storage
             .read_object(&self.bucket_resource(), path)
@@ -164,9 +162,8 @@ impl StorageProvider for GcsNativeProvider {
             .map_err(|e| Error::Provider(format!("gcs download failed: {e}")))?;
 
         let mut buf = Vec::new();
-        while let Some(chunk) = stream.next().await.transpose()
-            .map_err(|e| Error::Provider(format!("gcs stream read failed: {e}")))?
-        {
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|e| Error::Provider(format!("gcs stream read failed: {e}")))?;
             buf.extend_from_slice(&chunk);
         }
 
@@ -276,7 +273,7 @@ impl StorageProvider for GcsNativeProvider {
                 .set_source_bucket(&src_resource)
                 .set_source_object(&request.from_path)
                 .set_destination_bucket(&dst_resource)
-                .set_destination(dest_obj);
+                .set_destination_name(&request.to_path);
 
             if !rewrite_token.is_empty() {
                 op = op.set_rewrite_token(&rewrite_token);
@@ -399,13 +396,13 @@ impl MultipartSink for GcsNativeProvider {
                     source_objects.push(src);
                 }
 
-                let mut dest = Object::default();
-                dest.name = intermediate_name.clone();
+                let mut dest_obj = Object::default();
+                dest_obj.bucket = self.bucket_resource();
+                dest_obj.name = intermediate_name.clone();
 
                 self.control
                     .compose_object()
-                    .set_destination_bucket(&self.bucket_resource())
-                    .set_destination(dest)
+                    .set_destination(dest_obj)
                     .set_source_objects(source_objects)
                     .send()
                     .await
@@ -435,13 +432,13 @@ impl MultipartSink for GcsNativeProvider {
             source_objects.push(src);
         }
 
-        let mut dest = Object::default();
-        dest.name = upload_id.path.clone();
+        let mut dest_obj = Object::default();
+        dest_obj.bucket = self.bucket_resource();
+        dest_obj.name = upload_id.path.clone();
 
         self.control
             .compose_object()
-            .set_destination_bucket(&self.bucket_resource())
-            .set_destination(dest)
+            .set_destination(dest_obj)
             .set_source_objects(source_objects)
             .send()
             .await
