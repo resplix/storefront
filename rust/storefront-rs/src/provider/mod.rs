@@ -11,6 +11,9 @@ pub mod minio;
 pub mod b2;
 pub mod local;
 
+#[cfg(feature = "drive")]
+pub mod drive;
+
 pub use s3::{S3Provider, S3ProviderOptions};
 pub use r2::R2Provider;
 pub use gcs::GCSProvider;
@@ -21,6 +24,9 @@ pub use wasabi::WasabiProvider;
 pub use minio::MinioProvider;
 pub use b2::B2Provider;
 pub use local::LocalProvider;
+
+#[cfg(feature = "drive")]
+pub use drive::{DriveProvider, DriveProviderOptions};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
