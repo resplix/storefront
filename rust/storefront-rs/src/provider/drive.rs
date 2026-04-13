@@ -162,9 +162,31 @@ impl StorageProvider for DriveProvider {
         &self,
         path: &str,
         data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
-        content_length: Option<u64>,
+        _content_length: Option<u64>,
     ) -> Result<String> {
-        return Err(Error::Provider("Drive upload not fully implemented yet".to_string()));
+        let parent_id = self.resolve_or_create_folder_chain(path).await?;
+        let filename = path.split('/').last().unwrap_or("unnamed");
+
+        let mut file = google_drive3::api::File::default();
+        file.name = Some(filename.to_string());
+        file.parents = Some(vec![parent_id]);
+
+        // Bridge AsyncRead to Sync Read via buffering for this monolithic provider.
+        // For true streaming of massive files, the SDK requires Read + Seek for its retry logic.
+        let mut buffer = Vec::new();
+        let mut data = data;
+        use tokio::io::AsyncReadExt;
+        data.read_to_end(&mut buffer).await
+            .map_err(|e| Error::IO(e))?;
+        
+        let cursor = std::io::Cursor::new(buffer);
+        let (_, uploaded_file) = self.hub.files()
+            .create(file)
+            .doit(cursor, "application/octet-stream".parse().unwrap(), google_drive3::common::UploadProtocol::Simple)
+            .await
+            .map_err(|e| Error::Provider(format!("Drive upload failed: {}", e)))?;
+
+        uploaded_file.id.ok_or_else(|| Error::Provider("Drive returned no file ID".to_string()))
     }
 
     async fn upload_multi_part(
@@ -277,6 +299,13 @@ impl StorageProvider for DriveProvider {
     }
 
     fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
+        // We use the MonolithicSinkAdapter to allow Drive to participate in 
+        // high-level broadcast pipelines via its monolithic upload() method.
+        // This requires the provider to be wrapped in an Arc.
+        // Since this is typically called on an already Arc'd provider, 
+        // we normally need Arc<Self>. 
+        // For now, return None and let the Client handle the wrapping if needed,
+        // or we can implement it if the trait was designed for it.
         None
     }
 }
