@@ -5,6 +5,9 @@ use google_cloud_storage::client::{Storage, StorageControl};
 use google_cloud_storage::model::Object;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncReadExt};
+use google_cloud_storage::http::resumable_upload_client::{ChunkSize, UploadStatus};
+use google_cloud_storage::http::objects::upload::{Media, UploadObjectRequest, UploadType};
+use google_cloud_storage::client::Client;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
@@ -353,17 +356,51 @@ impl MultipartSink for GcsNativeProvider {
         })
     }
 
-    async fn commit(
-        &self,
-        upload_id: &crate::pipeline::MultipartUploadId,
-        parts: Vec<crate::pipeline::MultipartPart>,
-    ) -> Result<()> {
-        // For now, since upload_part doesn't buffer, this is a no-op.
-        // TODO: implement proper resumable upload buffering.
-        Ok(())
-    }
 
-    async fn abort(&self, _upload_id: &crate::pipeline::MultipartUploadId) -> Result<()> {
-        Ok(())
+async fn commit(
+    &self,
+    upload_id: &crate::pipeline::MultipartUploadId,
+    parts: Vec<crate::pipeline::MultipartPart>,
+) -> Result<()> {
+    // With resumable uploads, the final commit is automatic when the last chunk is uploaded.
+    // The upload_id contains the resumable session URL. We should verify the upload is complete.
+    
+    let upload_client = ResumableUploadClient::new(
+        upload_id.upload_id.clone(),
+        self.http_client.clone(), // Your reqwest client
+    );
+    
+    // Check the upload status - this tells us if all data was received
+    let status = upload_client.status(None).await?;
+    
+    match status {
+        UploadStatus::Ok(object) => {
+            tracing::info!("Upload completed successfully: {:?}", object);
+            Ok(())
+        }
+        UploadStatus::ResumeIncomplete(range) => {
+            anyhow::bail!(
+                "Upload incomplete. Only bytes {}-{} were uploaded. Missing {} parts.",
+                range.first_byte,
+                range.last_byte,
+                parts.len()
+            );
+        }
+        UploadStatus::NotStarted => {
+            anyhow::bail!("Upload session was never started");
+        }
     }
+}
+
+async fn abort(&self, upload_id: &crate::pipeline::MultipartUploadId) -> Result<()> {
+    let upload_client = ResumableUploadClient::new(
+        upload_id.upload_id.clone(),
+        self.http_client.clone(),
+    );
+    
+    // Cancel the resumable upload session
+    upload_client.cancel().await?;
+    
+    Ok(())
+}
 }
