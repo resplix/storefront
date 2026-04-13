@@ -165,7 +165,7 @@ impl StorageProvider for S3Provider {
             .map_err(|e| Error::Provider(e.to_string()))?;
         let mut completed_parts: Vec<CompletedPart> = Vec::new();
         
-        let chunk_size = part_size_mb as usize * 1024 * 1024;
+        let chunk_size = part_size as usize * 1024 * 1024;
         let mut buffer = BytesMut::with_capacity(chunk_size);
 
         let mut part_number = 1;
