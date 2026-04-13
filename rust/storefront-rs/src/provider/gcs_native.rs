@@ -1,21 +1,21 @@
-/// Google Cloud Storage native provider (google-cloud-storage 1.10.0).
+/// Google Cloud Storage native provider (google-cloud-storage v1.10.0).
+///
+/// Uses the official Google Cloud Rust SDK with two clients:
+/// - `Storage`: data-plane operations (read_object, write_object)
+/// - `StorageControl`: control-plane operations (get_object, delete_object, list_objects, compose_object, rewrite_object)
+
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
+use futures::StreamExt;
 use google_cloud_storage::client::{Storage, StorageControl};
 use google_cloud_storage::model::Object;
-use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use google_cloud_storage::http::resumable_upload_client::{ChunkSize, UploadStatus};
-use google_cloud_storage::http::objects::upload::{Media, UploadObjectRequest, UploadType};
-use google_cloud_storage::client::Client;
-use google_cloud_storage::sign::{SignedURLOptions, SignedURLMethod};
-use std::time::Duration;
-use google_cloud_storage::http::resumable_upload_client::{ResumableUploadClient, UploadStatus};
-use reqwest;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
-use crate::pipeline::MultipartSink;
+use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 
 #[derive(Debug, Clone)]
@@ -29,7 +29,7 @@ pub struct GcsNativeProviderOptions {
 pub struct GcsNativeProvider {
     /// Data-plane: write_object, read_object.
     storage: Storage,
-    /// Admin-plane: get_object, delete_object, list_objects, rewrite_object.
+    /// Control-plane: get_object, delete_object, list_objects, compose_object, rewrite_object.
     control: StorageControl,
     bucket: String,
 }
@@ -52,28 +52,10 @@ impl GcsNativeProvider {
 
         Ok(Self { storage, control, bucket: opts.bucket })
     }
-        // Add a helper method to create a resumable upload client from a session URL
-    fn create_resumable_client(&self, session_url: String) -> ResumableUploadClient {
-        let http_client = reqwest::Client::new();
-        ResumableUploadClient::new(session_url, http_client)
-    }
 
-    /// StorageControl requires bucket in "projects/_/buckets/<name>" form.
-    fn bucket_resource(&self, bucket: &str) -> String {
-        format!("projects/_/buckets/{bucket}")
-    }
-
-    fn current_bucket_resource(&self) -> String {
-        self.bucket_resource(&self.bucket)
-    }
-
-    /// Storage::read_object / write_object take bucket in the same resource form.
-    fn bucket_path(&self) -> String {
-        self.current_bucket_resource()
-    }
-
-    fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
-        None
+    /// StorageControl and Storage require bucket in "projects/_/buckets/<name>" form.
+    fn bucket_resource(&self) -> String {
+        format!("projects/_/buckets/{}", self.bucket)
     }
 }
 
@@ -95,12 +77,14 @@ fn nonempty(s: String) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
-// Timestamp fields are accessed via methods (.seconds(), .nanos()), not fields.
+/// Convert a protobuf Object to our ObjectInfo.
+/// Object fields: name (String), size (i64), etag (String), storage_class (String),
+/// update_time (Option<prost_types::Timestamp>).
 fn to_info(obj: &Object) -> ObjectInfo {
     let last_modified = obj
         .update_time
         .as_ref()
-        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts.seconds(), ts.nanos() as u32));
+        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts.seconds, ts.nanos as u32));
     ObjectInfo {
         path: obj.name.clone(),
         size_bytes: obj.size.max(0) as u64,
@@ -114,7 +98,7 @@ fn to_metadata(obj: &Object) -> ObjectMetadata {
     let last_modified = obj
         .update_time
         .as_ref()
-        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts.seconds(), ts.nanos() as u32));
+        .and_then(|ts| DateTime::<Utc>::from_timestamp(ts.seconds, ts.nanos as u32));
     ObjectMetadata {
         path: obj.name.clone(),
         size_bytes: obj.size.max(0) as u64,
@@ -138,10 +122,9 @@ impl StorageProvider for GcsNativeProvider {
             .await
             .map_err(|e| Error::Provider(format!("gcs read failed: {e}")))?;
 
-        // Storage::write_object(bucket_resource, object_name, payload).send_buffered()
         let source = bytes::Bytes::from(buf);
         self.storage
-            .write_object(&self.bucket_path(), path, source)
+            .write_object(&self.bucket_resource(), path, source)
             .send_buffered()
             .await
             .map_err(|e| Error::Provider(format!("gcs upload failed: {e}")))?;
@@ -155,7 +138,7 @@ impl StorageProvider for GcsNativeProvider {
         mut data: Box<dyn AsyncRead + Send + Unpin + 'static>,
         _part_size_mb: u64,
     ) -> Result<String> {
-        // v1.10.0 doesn't expose a stable chunked resumable API — buffer and use buffered write.
+        // v1.10.0 write_object handles chunked uploads internally via send_buffered.
         let mut buf = Vec::new();
         data.read_to_end(&mut buf)
             .await
@@ -163,7 +146,7 @@ impl StorageProvider for GcsNativeProvider {
 
         let source = bytes::Bytes::from(buf);
         self.storage
-            .write_object(&self.bucket_path(), path, source)
+            .write_object(&self.bucket_resource(), path, source)
             .send_buffered()
             .await
             .map_err(|e| Error::Provider(format!("gcs upload (multi) failed: {e}")))?;
@@ -172,10 +155,10 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        // read_object(bucket_resource, object_name).send() → stream of Bytes
+        // read_object returns a streaming response via .send().
         let mut stream = self
             .storage
-            .read_object(&self.bucket_path(), path)
+            .read_object(&self.bucket_resource(), path)
             .send()
             .await
             .map_err(|e| Error::Provider(format!("gcs download failed: {e}")))?;
@@ -193,7 +176,7 @@ impl StorageProvider for GcsNativeProvider {
     async fn delete(&self, path: &str) -> Result<()> {
         self.control
             .delete_object()
-            .set_bucket(&self.bucket)
+            .set_bucket(&self.bucket_resource())
             .set_object(path)
             .send()
             .await
@@ -205,7 +188,7 @@ impl StorageProvider for GcsNativeProvider {
         match self
             .control
             .get_object()
-            .set_bucket(&self.bucket)
+            .set_bucket(&self.bucket_resource())
             .set_object(path)
             .send()
             .await
@@ -223,8 +206,6 @@ impl StorageProvider for GcsNativeProvider {
     }
 
     async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
-        // list_objects on StorageControl returns ListObjectsResponse directly (not a stream).
-        // It has a .objects field. For pagination, check .next_page_token and loop.
         let mut objects = Vec::new();
         let mut page_token = String::new();
 
@@ -232,7 +213,7 @@ impl StorageProvider for GcsNativeProvider {
             let mut builder = self
                 .control
                 .list_objects()
-                .set_parent(&self.current_bucket_resource());
+                .set_parent(&self.bucket_resource());
 
             if let Some(p) = prefix {
                 builder = builder.set_prefix(p);
@@ -264,7 +245,7 @@ impl StorageProvider for GcsNativeProvider {
         let obj = self
             .control
             .get_object()
-            .set_bucket(&self.bucket)
+            .set_bucket(&self.bucket_resource())
             .set_object(path)
             .send()
             .await
@@ -277,23 +258,24 @@ impl StorageProvider for GcsNativeProvider {
         let src_bucket = request.source_bucket.as_deref().unwrap_or(&self.bucket);
         let dst_bucket = request.destination_bucket.as_deref().unwrap_or(&self.bucket);
 
+        let src_resource = format!("projects/_/buckets/{src_bucket}");
+        let dst_resource = format!("projects/_/buckets/{dst_bucket}");
+
         let mut rewrite_token = String::new();
 
         loop {
-            // rewrite_object: set_source_bucket / set_source_object are the source,
-            // set_destination_bucket is the dest bucket,
-            // set_destination is the dest Object model (name + optional storage class).
-            let mut dest_obj = Object::new().set_name(&request.to_path);
+            let mut dest_obj = Object::default();
+            dest_obj.name = request.to_path.clone();
             if let Some(tier) = request.storage_tier.as_ref() {
-                dest_obj = dest_obj.set_storage_class(gcs_tier_name(tier));
+                dest_obj.storage_class = gcs_tier_name(tier).to_string();
             }
 
             let mut op = self
                 .control
                 .rewrite_object()
-                .set_source_bucket(src_bucket)
+                .set_source_bucket(&src_resource)
                 .set_source_object(&request.from_path)
-                .set_destination_bucket(dst_bucket)
+                .set_destination_bucket(&dst_resource)
                 .set_destination(dest_obj);
 
             if !rewrite_token.is_empty() {
@@ -332,43 +314,29 @@ impl StorageProvider for GcsNativeProvider {
         })
     }
 
-async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
-    // Map the HTTP method string to the crate's SignedURLMethod enum
-    let method_enum = match method.to_uppercase().as_str() {
-        "GET" => SignedURLMethod::GET,
-        "PUT" => SignedURLMethod::PUT,
-        "DELETE" => SignedURLMethod::DELETE,
-        "HEAD" => SignedURLMethod::HEAD,
-        _ => return Err(Error::Provider(format!("Unsupported HTTP method: {}", method))),
-    };
-    
-    // Create signed URL options
-    let options = SignedURLOptions {
-        method: method_enum,
-        expires: Duration::from_secs(expires_in),
-        ..Default::default()
-    };
-    
-    // Generate the signed URL
-    let url = self.storage
-        .signed_url(&self.bucket, path, &options)
-        .await
-        .map_err(|e| Error::Provider(format!("Failed to generate signed URL: {e}")))?;
-    
-    Ok(url)
-}
+    async fn presign_url(&self, path: &str, _method: &str, _expires_in: u64) -> Result<String> {
+        // The official google-cloud-storage gRPC SDK (v1.10.0) does not expose
+        // a signed URL API — that requires the JSON API / service account key signing.
+        Err(Error::Provider(format!(
+            "gcs native gRPC SDK does not support presigned URLs for {path}"
+        )))
+    }
 
     fn as_multipart_sink(&self) -> Option<Arc<dyn crate::pipeline::MultipartSink>> {
         Some(Arc::new(self.clone()))
     }
 }
 
+/// MultipartSink implementation using GCS compose_object on StorageControl.
+///
+/// Strategy: upload each part as a temporary object via write_object,
+/// then atomically compose them into the final object, then cleanup temps.
+/// GCS compose supports up to 32 source objects per call; for >32 parts
+/// we compose in a tree fashion.
 #[async_trait]
 impl MultipartSink for GcsNativeProvider {
     async fn begin(&self, path: &str) -> Result<MultipartUploadId> {
-        // Generate a unique session ID
         let session_id = uuid::Uuid::new_v4().to_string();
-        
         Ok(MultipartUploadId {
             upload_id: session_id,
             path: path.to_string(),
@@ -381,25 +349,19 @@ impl MultipartSink for GcsNativeProvider {
         part_number: u32,
         data: Arc<[u8]>,
     ) -> Result<MultipartPart> {
-        // Upload each part as a temporary object
-        let part_path = format!("{}.part{}", upload_id.path, part_number);
-        
+        // Upload each part as a temporary object.
+        let part_path = format!("__storefront_tmp/{}/{:08}", upload_id.upload_id, part_number);
+        let payload = bytes::Bytes::from(data.to_vec());
+
         self.storage
-            .upload_object(
-                &UploadObjectRequest {
-                    bucket: self.bucket.clone(),
-                    name: Some(part_path.clone()),
-                    ..Default::default()
-                },
-                data.to_vec(),
-                &UploadType::Simple(Media::new(&part_path)),
-            )
+            .write_object(&self.bucket_resource(), &part_path, payload)
+            .send_buffered()
             .await
-            .map_err(|e| Error::Provider(format!("Failed to upload part {part_number}: {e}")))?;
-        
+            .map_err(|e| Error::Provider(format!("gcs upload part {part_number} failed: {e}")))?;
+
         Ok(MultipartPart {
             part_number,
-            etag: None, // GCS doesn't provide ETags for individual parts
+            etag: None,
         })
     }
 
@@ -408,64 +370,132 @@ impl MultipartSink for GcsNativeProvider {
         upload_id: &MultipartUploadId,
         parts: Vec<MultipartPart>,
     ) -> Result<()> {
-        // Compose all parts into the final object
-        let mut source_objects = Vec::new();
-        
-        for part in &parts {
-            source_objects.push(ComposeSourceObject {
-                name: format!("{}.part{}", upload_id.path, part.part_number),
-                ..Default::default()
-            });
+        if parts.is_empty() {
+            return Ok(());
         }
-        
-        self.storage
-            .compose_object(
-                &ComposeObjectRequest {
-                    bucket: self.bucket.clone(),
-                    object: upload_id.path.clone(),
-                    source_objects,
-                    ..Default::default()
-                },
-            )
+
+        // Build the list of source objects for compose.
+        // GCS compose_object supports up to 32 source objects per call.
+        let mut source_names: Vec<String> = parts
+            .iter()
+            .map(|p| format!("__storefront_tmp/{}/{:08}", upload_id.upload_id, p.part_number))
+            .collect();
+
+        // If we have more than 32 parts, compose in batches of 32 into intermediates,
+        // then compose the intermediates into the final object.
+        let mut batch_round = 0u32;
+        while source_names.len() > 32 {
+            let mut next_sources = Vec::new();
+            for (i, chunk) in source_names.chunks(32).enumerate() {
+                let intermediate_name = format!(
+                    "__storefront_tmp/{}/intermediate_{}_{:04}",
+                    upload_id.upload_id, batch_round, i
+                );
+
+                let mut source_objects = Vec::new();
+                for name in chunk {
+                    let mut src = google_cloud_storage::model::compose_object_request::SourceObject::default();
+                    src.name = name.clone();
+                    source_objects.push(src);
+                }
+
+                let mut dest = Object::default();
+                dest.name = intermediate_name.clone();
+
+                self.control
+                    .compose_object()
+                    .set_destination_bucket(&self.bucket_resource())
+                    .set_destination(dest)
+                    .set_source_objects(source_objects)
+                    .send()
+                    .await
+                    .map_err(|e| Error::Provider(format!("gcs compose batch failed: {e}")))?;
+
+                // Cleanup the sources from this batch
+                for name in chunk {
+                    let _ = self.control
+                        .delete_object()
+                        .set_bucket(&self.bucket_resource())
+                        .set_object(name)
+                        .send()
+                        .await;
+                }
+
+                next_sources.push(intermediate_name);
+            }
+            source_names = next_sources;
+            batch_round += 1;
+        }
+
+        // Final compose into the destination object.
+        let mut source_objects = Vec::new();
+        for name in &source_names {
+            let mut src = google_cloud_storage::model::compose_object_request::SourceObject::default();
+            src.name = name.clone();
+            source_objects.push(src);
+        }
+
+        let mut dest = Object::default();
+        dest.name = upload_id.path.clone();
+
+        self.control
+            .compose_object()
+            .set_destination_bucket(&self.bucket_resource())
+            .set_destination(dest)
+            .set_source_objects(source_objects)
+            .send()
             .await
-            .map_err(|e| Error::Provider(format!("Failed to compose parts: {e}")))?;
-        
-        // Clean up temporary parts
-        for part in parts {
-            let part_path = format!("{}.part{}", upload_id.path, part.part_number);
-            let _ = self.storage
-                .delete_object(&DeleteObjectRequest {
-                    bucket: self.bucket.clone(),
-                    object: part_path,
-                    ..Default::default()
-                })
+            .map_err(|e| Error::Provider(format!("gcs compose final failed: {e}")))?;
+
+        // Cleanup remaining temp objects.
+        for name in &source_names {
+            let _ = self.control
+                .delete_object()
+                .set_bucket(&self.bucket_resource())
+                .set_object(name)
+                .send()
                 .await;
         }
-        
+
         Ok(())
     }
 
     async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()> {
-        // List and delete all temporary parts
-        let prefix = format!("{}.part", upload_id.path);
-        let objects = self.storage
-            .list_objects(&ListObjectsRequest {
-                bucket: self.bucket.clone(),
-                prefix: Some(prefix),
-                ..Default::default()
-            })
-            .await?;
-        
-        for object in objects.items {
-            self.storage
-                .delete_object(&DeleteObjectRequest {
-                    bucket: self.bucket.clone(),
-                    object: object.name,
-                    ..Default::default()
-                })
-                .await?;
+        // List and delete all temporary part objects.
+        let prefix = format!("__storefront_tmp/{}/", upload_id.upload_id);
+        let mut page_token = String::new();
+
+        loop {
+            let mut builder = self
+                .control
+                .list_objects()
+                .set_parent(&self.bucket_resource())
+                .set_prefix(&prefix);
+
+            if !page_token.is_empty() {
+                builder = builder.set_page_token(&page_token);
+            }
+
+            let response = builder
+                .send()
+                .await
+                .map_err(|e| Error::Provider(format!("gcs abort list failed: {e}")))?;
+
+            for obj in &response.objects {
+                let _ = self.control
+                    .delete_object()
+                    .set_bucket(&self.bucket_resource())
+                    .set_object(&obj.name)
+                    .send()
+                    .await;
+            }
+
+            page_token = response.next_page_token.clone();
+            if page_token.is_empty() {
+                break;
+            }
         }
-        
+
         Ok(())
     }
 }
