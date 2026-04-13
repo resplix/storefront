@@ -35,6 +35,9 @@ pub enum Error {
     #[error("Internal error: {0}")]
     Internal(String),
 
+    #[error("Unauthenticated: {0}")]
+    Unauthenticated(String),
+
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 
