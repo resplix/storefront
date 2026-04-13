@@ -10,7 +10,6 @@ use aws_sdk_s3::types::StorageClass;
 use aws_sdk_s3::types::{GlacierJobParameters, RestoreRequest as AwsRestoreRequest, Tier};
 use chrono::{DateTime, Utc};
 use std::sync::Arc;
-use tokio_util::io::ReaderStream;
 
 use std::time::Duration;
 
@@ -120,12 +119,14 @@ impl StorageProvider for S3Provider {
     async fn upload(
         &self, 
         path: &str, 
-        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         content_length: Option<u64>,
     ) -> Result<String> {
-        let stream = ReaderStream::new(data);
+        let mut buf = Vec::new();
+        data.read_to_end(&mut buf).await
+            .map_err(|e| Error::Provider(format!("read failed: {}", e)))?;
         
-        let body = ByteStream::from_body_0_4(stream);
+        let body = ByteStream::from(buf);
 
         let mut req = self.client
             .put_object()
@@ -147,7 +148,7 @@ impl StorageProvider for S3Provider {
     async fn upload_multi_part(
         &self, 
         path: &str, 
-        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         part_size: u64,
     ) -> Result<String> {
         let bucket = &self.bucket;
