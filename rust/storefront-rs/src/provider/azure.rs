@@ -357,6 +357,84 @@ impl StorageProvider for AzureProvider {
     }
 }
 
+#[async_trait]
+impl MultipartSink for AzureNativeProvider {
+    async fn begin(&self, path: &str) -> Result<MultipartUploadId> {
+        // Azure doesn't require an explicit "begin" - we'll store the path as the upload_id
+        // The session ID is just the blob name since Azure blocks are staged per blob
+        Ok(MultipartUploadId {
+            upload_id: path.to_string(),  // blob name serves as session identifier
+            path: path.to_string(),
+        })
+    }
+
+    async fn upload_part(
+        &self,
+        upload_id: &MultipartUploadId,
+        part_number: u32,
+        data: Arc<[u8]>,
+    ) -> Result<MultipartPart> {
+        let blob_name = &upload_id.upload_id;
+        let block_blob_client = self.get_block_blob_client(blob_name);
+        
+        // Generate a block ID that includes part number for ordering
+        // Block IDs must be base64-encoded and consistent length (<=64 bytes before encoding) [citation:7]
+        let block_id_raw = format!("{:08}", part_number); // 8 digits, zero-padded
+        let block_id = base64::encode(block_id_raw.as_bytes());
+        
+        // Stage the block
+        block_blob_client
+            .stage_block(block_id.clone(), data.to_vec())
+            .await
+            .map_err(|e| Error::Provider(format!("Failed to stage block {part_number}: {e}")))?;
+        
+        Ok(MultipartPart {
+            part_number,
+            etag: None, // Azure doesn't provide ETags for individual blocks
+        })
+    }
+
+    async fn commit(
+        &self,
+        upload_id: &MultipartUploadId,
+        parts: Vec<MultipartPart>,
+    ) -> Result<()> {
+        let blob_name = &upload_id.upload_id;
+        let block_blob_client = self.get_block_blob_client(blob_name);
+        
+        // Build block list in order of part numbers
+        let mut block_list = BlockList::default();
+        for part in parts {
+            let block_id = base64::encode(format!("{:08}", part.part_number).as_bytes());
+            block_list = block_list.latest_block(block_id);
+        }
+        
+        // Commit all blocks - this atomically creates the blob [citation:8]
+        block_blob_client
+            .commit_block_list(block_list)
+            .content_type("application/octet-stream")
+            .await
+            .map_err(|e| Error::Provider(format!("Failed to commit block list: {e}")))?;
+        
+        Ok(())
+    }
+
+    async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()> {
+        // Azure doesn't have an explicit "abort" for block blob uploads
+        // Staged but uncommitted blocks will be garbage collected automatically
+        // We can optionally delete the blob if it exists (partial upload)
+        let blob_name = &upload_id.upload_id;
+        let blob_client = self.blob_service
+            .container_client(&self.container)
+            .blob_client(blob_name);
+        
+        // Attempt to delete the blob - ignore if not found
+        let _ = blob_client.delete().await;
+        
+        Ok(())
+    }
+}
+
 /// Parse the raw header string that access_tier() returns into the typed AccessTier enum.
 fn str_to_access_tier(s: &str) -> Option<AccessTier> {
     match s {
