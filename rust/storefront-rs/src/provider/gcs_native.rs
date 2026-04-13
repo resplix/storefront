@@ -8,6 +8,8 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use google_cloud_storage::http::resumable_upload_client::{ChunkSize, UploadStatus};
 use google_cloud_storage::http::objects::upload::{Media, UploadObjectRequest, UploadType};
 use google_cloud_storage::client::Client;
+use google_cloud_storage::sign::{SignedURLOptions, SignedURLMethod};
+use std::time::Duration;
 use request;
 
 use crate::error::{Error, Result};
@@ -329,11 +331,31 @@ impl StorageProvider for GcsNativeProvider {
         })
     }
 
-    async fn presign_url(&self, _path: &str, _method: &str, _expires_in: u64) -> Result<String> {
-        Err(Error::Provider(
-            "GCS native presign URL is not implemented in storefront-rs yet".to_string(),
-        ))
-    }
+async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result<String> {
+    // Map the HTTP method string to the crate's SignedURLMethod enum
+    let method_enum = match method.to_uppercase().as_str() {
+        "GET" => SignedURLMethod::GET,
+        "PUT" => SignedURLMethod::PUT,
+        "DELETE" => SignedURLMethod::DELETE,
+        "HEAD" => SignedURLMethod::HEAD,
+        _ => return Err(Error::Provider(format!("Unsupported HTTP method: {}", method))),
+    };
+    
+    // Create signed URL options
+    let options = SignedURLOptions {
+        method: method_enum,
+        expires: Duration::from_secs(expires_in),
+        ..Default::default()
+    };
+    
+    // Generate the signed URL
+    let url = self.storage
+        .signed_url(&self.bucket, path, &options)
+        .await
+        .map_err(|e| Error::Provider(format!("Failed to generate signed URL: {e}")))?;
+    
+    Ok(url)
+}
 
     fn as_multipart_sink(&self) -> Option<Arc<dyn crate::pipeline::MultipartSink>> {
         Some(Arc::new(self.clone()))
