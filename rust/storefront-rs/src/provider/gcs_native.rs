@@ -367,116 +367,106 @@ use reqwest;
 
 #[async_trait]
 impl MultipartSink for GcsNativeProvider {
-    async fn begin(&self, path: &str) -> Result<crate::pipeline::MultipartUploadId> {
-        use google_cloud_storage::http::objects::upload::{UploadObjectRequest, UploadType, Media};
+    async fn begin(&self, path: &str) -> Result<MultipartUploadId> {
+        // Generate a unique session ID
+        let session_id = uuid::Uuid::new_v4().to_string();
         
-        // Start a resumable upload session
-        let request = UploadObjectRequest {
-            bucket: self.bucket.clone(),
-            name: Some(path.to_string()),
-            ..Default::default()
-        };
-        
-        let upload_type = UploadType::Simple(Media::new(path));
-        
-        let (upload_url, _) = self.storage
-            .upload_resumable(&request, &upload_type)
-            .await
-            .map_err(|e| Error::Provider(format!("Failed to start resumable upload: {e}")))?;
-        
-        Ok(crate::pipeline::MultipartUploadId {
-            upload_id: upload_url.to_string(),
+        Ok(MultipartUploadId {
+            upload_id: session_id,
             path: path.to_string(),
         })
     }
 
     async fn upload_part(
         &self,
-        upload_id: &crate::pipeline::MultipartUploadId,
+        upload_id: &MultipartUploadId,
         part_number: u32,
         data: Arc<[u8]>,
-    ) -> Result<crate::pipeline::MultipartPart> {
-        let upload_client = ResumableUploadClient::new(
-            upload_id.upload_id.clone(),
-            reqwest::Client::new(),
-        );
+    ) -> Result<MultipartPart> {
+        // Upload each part as a temporary object
+        let part_path = format!("{}.part{}", upload_id.path, part_number);
         
-        // For simplicity, we'll upload each part as a separate chunk.
-        // Note: Parts must be uploaded in order and chunk sizes must be multiples of 256 KiB.
-        let chunk_size = data.len() as u64;
-        let start_byte = (part_number as u64 - 1) * chunk_size;
-        let end_byte = start_byte + chunk_size - 1;
-        
-        // We don't know total size yet, so pass None
-        let chunk_range = ChunkSize::new(start_byte, end_byte, None);
-        
-        let status = upload_client
-            .upload_multiple_chunk(data.to_vec(), &chunk_range)
+        self.storage
+            .upload_object(
+                &UploadObjectRequest {
+                    bucket: self.bucket.clone(),
+                    name: Some(part_path.clone()),
+                    ..Default::default()
+                },
+                data.to_vec(),
+                &UploadType::Simple(Media::new(&part_path)),
+            )
             .await
             .map_err(|e| Error::Provider(format!("Failed to upload part {part_number}: {e}")))?;
         
-        match status {
-            UploadStatus::Ok(object) => {
-                // This was the final part
-                Ok(crate::pipeline::MultipartPart {
-                    part_number,
-                    etag: object.etag,
-                })
-            }
-            UploadStatus::ResumeIncomplete(_range) => {
-                // Part uploaded successfully
-                Ok(crate::pipeline::MultipartPart {
-                    part_number,
-                    etag: None,
-                })
-            }
-            UploadStatus::NotStarted => {
-                Err(Error::Provider("Upload not started".to_string()))
-            }
-        }
+        Ok(MultipartPart {
+            part_number,
+            etag: None, // GCS doesn't provide ETags for individual parts
+        })
     }
 
     async fn commit(
         &self,
-        upload_id: &crate::pipeline::MultipartUploadId,
-        parts: Vec<crate::pipeline::MultipartPart>,
+        upload_id: &MultipartUploadId,
+        parts: Vec<MultipartPart>,
     ) -> Result<()> {
-        let upload_client = ResumableUploadClient::new(
-            upload_id.upload_id.clone(),
-            reqwest::Client::new(),
-        );
+        // Compose all parts into the final object
+        let mut source_objects = Vec::new();
         
-        // Check the status to verify all data was received
-        let status = upload_client.status(None).await
-            .map_err(|e| Error::Provider(format!("Failed to check upload status: {e}")))?;
-        
-        match status {
-            UploadStatus::Ok(object) => {
-                tracing::info!("Upload completed successfully: {:?}", object);
-                Ok(())
-            }
-            UploadStatus::ResumeIncomplete(range) => {
-                Err(Error::Provider(format!(
-                    "Upload incomplete. Only bytes {}-{} were uploaded. Expected {} parts.",
-                    range.first_byte,
-                    range.last_byte,
-                    parts.len()
-                )))
-            }
-            UploadStatus::NotStarted => {
-                Err(Error::Provider("Upload session was never started".to_string()))
-            }
+        for part in &parts {
+            source_objects.push(ComposeSourceObject {
+                name: format!("{}.part{}", upload_id.path, part.part_number),
+                ..Default::default()
+            });
         }
+        
+        self.storage
+            .compose_object(
+                &ComposeObjectRequest {
+                    bucket: self.bucket.clone(),
+                    object: upload_id.path.clone(),
+                    source_objects,
+                    ..Default::default()
+                },
+            )
+            .await
+            .map_err(|e| Error::Provider(format!("Failed to compose parts: {e}")))?;
+        
+        // Clean up temporary parts
+        for part in parts {
+            let part_path = format!("{}.part{}", upload_id.path, part.part_number);
+            let _ = self.storage
+                .delete_object(&DeleteObjectRequest {
+                    bucket: self.bucket.clone(),
+                    object: part_path,
+                    ..Default::default()
+                })
+                .await;
+        }
+        
+        Ok(())
     }
 
-    async fn abort(&self, upload_id: &crate::pipeline::MultipartUploadId) -> Result<()> {
-        let upload_client = ResumableUploadClient::new(
-            upload_id.upload_id.clone(),
-            reqwest::Client::new(),
-        );
+    async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()> {
+        // List and delete all temporary parts
+        let prefix = format!("{}.part", upload_id.path);
+        let objects = self.storage
+            .list_objects(&ListObjectsRequest {
+                bucket: self.bucket.clone(),
+                prefix: Some(prefix),
+                ..Default::default()
+            })
+            .await?;
         
-        upload_client.cancel().await
-            .map_err(|e| Error::Provider(format!("Failed to abort upload: {e}")))?;
+        for object in objects.items {
+            self.storage
+                .delete_object(&DeleteObjectRequest {
+                    bucket: self.bucket.clone(),
+                    object: object.name,
+                    ..Default::default()
+                })
+                .await?;
+        }
         
         Ok(())
     }
