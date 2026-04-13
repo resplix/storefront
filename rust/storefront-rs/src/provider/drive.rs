@@ -1,31 +1,16 @@
-use std::pin::Pin;
 use std::sync::Arc;
 use tokio::io::AsyncRead;
 use async_trait::async_trait;
 use dashmap::DashMap;
+use std::pin::Pin;
+use std::future::Future;
 
-use google_drive3::{DriveHub, hyper, hyper_rustls};
-use yup_oauth2::{GetToken, AccessToken};
+use google_drive3::{DriveHub, hyper, hyper_rustls, hyper_util, common};
 
 use crate::error::{Error, Result};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
-use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
-use super::{ProviderCapabilities, ProviderClass, StorageProvider};
-
-#[derive(Clone)]
-struct StaticToken {
-    token: String,
-}
-
-#[async_trait]
-impl GetToken for StaticToken {
-    async fn token(&self, _scopes: &[&str]) -> std::result::Result<AccessToken, yup_oauth2::Error> {
-        Ok(AccessToken {
-            access_token: Some(self.token.clone()),
-            expires_at: None,
-        })
-    }
-}
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
+use crate::pipeline::MultipartSink;
+use super::{ProviderCapabilities, StorageProvider};
 
 pub struct DriveProviderOptions {
     pub access_token: String,
@@ -33,7 +18,7 @@ pub struct DriveProviderOptions {
 }
 
 pub struct DriveProvider {
-    hub: DriveHub<hyper_rustls::HttpsConnector<hyper::client::HttpConnector>>,
+    hub: DriveHub<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>>,
     root_folder_id: String,
     folder_cache: DashMap<String, String>,
 }
@@ -42,19 +27,18 @@ impl DriveProvider {
     pub async fn new(options: DriveProviderOptions) -> Result<Self> {
         let root_folder_id = options.root_folder_id.unwrap_or_else(|| "root".to_string());
         
-        let client = hyper::Client::builder().build(
-            hyper_rustls::HttpsConnectorBuilder::new()
-                .with_native_roots()
-                .https_or_http()
-                .enable_http1()
-                .build()
-        );
+        let connector = hyper_rustls::HttpsConnectorBuilder::new()
+            .with_native_roots()
+            .unwrap()
+            .https_or_http()
+            .enable_http1()
+            .build();
 
-        let static_token = StaticToken {
-            token: options.access_token,
-        };
+        let client = hyper_util::client::legacy::Client::builder(
+            hyper_util::rt::TokioExecutor::new()
+        ).build(connector);
 
-        let hub = DriveHub::new(client, static_token);
+        let hub = DriveHub::new(client, Box::new(options.access_token));
 
         Ok(Self {
             hub,
@@ -159,56 +143,124 @@ impl DriveProvider {
 
 #[async_trait]
 impl StorageProvider for DriveProvider {
-    fn class(&self) -> ProviderClass {
-        ProviderClass::Consumer
-    }
-
     async fn capabilities(&self) -> Result<ProviderCapabilities> {
+        use crate::provider::ProviderClass;
         Ok(ProviderCapabilities {
+            class: ProviderClass::Consumer,
+            list_supported: true,
+            stat_supported: true,
             copy_supported: true,
+            delete_supported: true,
             native_tiering: false,
             restore_supported: false,
             presign_supported: false,
-            list_supported: true,
+            multipart_upload: false,
         })
     }
 
     async fn upload(
         &self,
         path: &str,
-        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         content_length: Option<u64>,
     ) -> Result<String> {
         return Err(Error::Provider("Drive upload not fully implemented yet".to_string()));
     }
 
     async fn upload_multi_part(
-        &self, 
-        path: &str, 
-        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        &self,
+        path: &str,
+        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         part_size: u64,
     ) -> Result<String> {
         return Err(Error::Provider("Drive multipart upload not implemented".to_string()));
     }
-
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        return Err(Error::Provider("Drive download not fully implemented yet".to_string()));
+        let file_id = self.get_file_id(path).await?
+            .ok_or_else(|| Error::NotFound(path.to_string()))?;
+
+        // In v7, we use param("alt", "media") to get the stream
+        let (response, _) = self.hub.files().get(&file_id)
+            .acknowledge_abuse(true)
+            .param("alt", "media")
+            .doit()
+            .await
+            .map_err(|e| Error::Provider(format!("Drive download failed: {}", e)))?;
+
+        let body = response.into_body();
+        // Convert hyper body to AsyncRead
+        use tokio_util::io::StreamReader;
+        use futures::StreamExt;
+        
+        let stream = body.map(|result| {
+            result.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
+        });
+        
+        Ok(Box::new(StreamReader::new(stream)))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        return Err(Error::Provider("Drive delete not fully implemented yet".to_string()));
+        let file_id = self.get_file_id(path).await?
+            .ok_or_else(|| Error::NotFound(path.to_string()))?;
+
+        self.hub.files().delete(&file_id).doit().await
+            .map_err(|e| Error::Provider(format!("Drive delete failed: {}", e)))?;
+        
+        Ok(())
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
-        return Err(Error::Provider("Drive exists not fully implemented yet".to_string()));
+        Ok(self.get_file_id(path).await?.is_some())
     }
 
     async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
-        return Err(Error::Provider("Drive list not fully implemented yet".to_string()));
+        let parent_id = if let Some(p) = prefix {
+            self.resolve_or_create_folder_chain(&(p.to_string() + "/dummy")).await?
+        } else {
+            self.root_folder_id.clone()
+        };
+
+        let q = format!("'{}' in parents and trashed = false", parent_id);
+        let (_, list) = self.hub.files().list()
+            .q(&q)
+            .doit()
+            .await
+            .map_err(|e| Error::Provider(format!("Drive list failed: {}", e)))?;
+
+        let mut objects = Vec::new();
+        if let Some(files) = list.files {
+            for file in files {
+                objects.push(ObjectInfo {
+                    path: file.name.unwrap_or_default(),
+                    size: file.size.and_then(|s| s.parse().ok()).unwrap_or(0),
+                    last_modified: file.modified_time,
+                    etag: file.md5_checksum,
+                    is_dir: file.mime_type.as_ref().map(|m| m == "application/vnd.google-apps.folder").unwrap_or(false),
+                });
+            }
+        }
+        Ok(objects)
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
-        return Err(Error::Provider("Drive stat not fully implemented yet".to_string()));
+        let file_id = self.get_file_id(path).await?
+            .ok_or_else(|| Error::NotFound(path.to_string()))?;
+
+        let (_, file) = self.hub.files().get(&file_id)
+            .doit()
+            .await
+            .map_err(|e| Error::Provider(format!("Drive stat failed: {}", e)))?;
+
+        Ok(ObjectMetadata {
+            size: file.size.and_then(|s| s.parse().ok()).unwrap_or(0),
+            content_type: file.mime_type,
+            etag: file.md5_checksum,
+            last_modified: file.modified_time,
+            created_at: file.created_time,
+            version_id: file.version.map(|v| v.to_string()),
+            storage_class: None,
+            metadata: std::collections::HashMap::new(),
+        })
     }
 
     async fn copy(&self, request: CopyRequest) -> Result<()> {
@@ -220,7 +272,7 @@ impl StorageProvider for DriveProvider {
         path: &str,
         method: &str,
         expires_in: u64,
-    ) -> Result<crate::presign::PresignedUrl> {
+    ) -> Result<String> {
         Err(Error::Provider("Google Drive does not support generic presigned URLs".to_string()))
     }
 
