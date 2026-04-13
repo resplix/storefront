@@ -18,6 +18,9 @@ pub struct GCSProvider {
 impl GCSProvider {
     pub async fn new(bucket: &str, access_key: &str, secret_key: &str) -> Result<Self> {
         let endpoint = "https://storage.googleapis.com".to_string();
+            // endpoint: "https://storage.googleapis.com"  # GCS S3-compatible endpoint
+            // access_key: "HMAC_ACCESS_KEY"
+            // secret_key: "HMAC_SECRET_KEY"
         let inner = S3Provider::new(S3ProviderOptions {
             endpoint,
             region: "auto".to_string(),
