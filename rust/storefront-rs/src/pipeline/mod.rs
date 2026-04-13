@@ -9,7 +9,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Mutex};
+use dashmap::DashMap;
+use tokio::io::{AsyncWriteExt, duplex};
 
 use crate::error::{Error, Result};
 
@@ -50,6 +52,86 @@ pub trait MultipartSink: Send + Sync {
 
     /// Abort and clean up a multipart upload.
     async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()>;
+}
+
+/// A wrapper that implements `MultipartSink` for any `StorageProvider` 
+/// that only supports monolithic uploads.
+///
+/// It opens a `tokio::io::duplex` pipe and calls the provider's `upload` 
+/// method in a background task.
+pub struct MonolithicSinkAdapter {
+    provider: Arc<dyn crate::provider::StorageProvider>,
+    active_uploads: DashMap<String, tokio::io::DuplexStream>,
+}
+
+impl MonolithicSinkAdapter {
+    pub fn new(provider: Arc<dyn crate::provider::StorageProvider>) -> Self {
+        Self {
+            provider,
+            active_uploads: DashMap::new(),
+        }
+    }
+}
+
+#[async_trait]
+impl MultipartSink for MonolithicSinkAdapter {
+    async fn begin(&self, path: &str) -> Result<MultipartUploadId> {
+        let (writer, reader) = duplex(1024 * 1024); // 1MB buffer
+        let upload_id = uuid::Uuid::new_v4().to_string();
+        
+        self.active_uploads.insert(upload_id.clone(), writer);
+        
+        let provider = self.provider.clone();
+        let path = path.to_string();
+        
+        // Spawn background upload
+        tokio::spawn(async move {
+            let _ = provider.upload(&path, Box::new(reader), None).await;
+        });
+
+        Ok(MultipartUploadId {
+            upload_id,
+            path: path.to_string(),
+        })
+    }
+
+    async fn upload_part(
+        &self,
+        upload_id: &MultipartUploadId,
+        _part_number: u32,
+        data: Arc<[u8]>,
+    ) -> Result<MultipartPart> {
+        let mut writer = self.active_uploads.get_mut(&upload_id.upload_id)
+            .ok_or_else(|| Error::NotFound(format!("Upload session {} not found", upload_id.upload_id)))?;
+
+        writer.write_all(&data).await
+            .map_err(|e| Error::Upload(format!("Failed to write to monolithic pipe: {}", e)))?;
+
+        Ok(MultipartPart {
+            part_number: _part_number,
+            etag: None,
+        })
+    }
+
+    async fn commit(
+        &self,
+        upload_id: &MultipartUploadId,
+        _parts: Vec<MultipartPart>,
+    ) -> Result<()> {
+        let mut writer = self.active_uploads.remove(&upload_id.upload_id)
+            .map(|(_, w)| w)
+            .ok_or_else(|| Error::NotFound(format!("Upload session {} not found", upload_id.upload_id)))?;
+
+        writer.shutdown().await
+            .map_err(|e| Error::Upload(format!("Failed to close monolithic pipe: {}", e)))?;
+
+        Ok(())
+    }
+
+    async fn abort(&self, upload_id: &MultipartUploadId) -> Result<()> {
+        self.active_uploads.remove(&upload_id.upload_id);
+        Ok(())
+    }
 }
 
 /// One shared chunk to broadcast to many sinks.
