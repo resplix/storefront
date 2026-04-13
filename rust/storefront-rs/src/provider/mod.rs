@@ -13,6 +13,10 @@ pub mod local;
 
 #[cfg(feature = "drive")]
 pub mod drive;
+#[cfg(feature = "dropbox")]
+pub mod dropbox;
+#[cfg(feature = "onedrive")]
+pub mod onedrive;
 
 pub use s3::{S3Provider, S3ProviderOptions};
 pub use r2::R2Provider;
@@ -27,6 +31,10 @@ pub use local::LocalProvider;
 
 #[cfg(feature = "drive")]
 pub use drive::{DriveProvider, DriveProviderOptions};
+#[cfg(feature = "dropbox")]
+pub use dropbox::{DropboxProvider, DropboxProviderOptions};
+#[cfg(feature = "onedrive")]
+pub use onedrive::{OneDriveProvider, OneDriveProviderOptions};
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
