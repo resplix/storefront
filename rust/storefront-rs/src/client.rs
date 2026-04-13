@@ -11,6 +11,8 @@ use crate::provider::{
     GcsNativeProviderOptions, LocalProvider, MinioProvider, ProviderCapabilities, R2Provider,
     S3Provider, S3ProviderOptions, SpacesProvider, StorageProvider, WasabiProvider,
 };
+#[cfg(feature = "drive")]
+use crate::provider::{DriveProvider, DriveProviderOptions};
 use std::sync::Arc;
 use tokio::io::AsyncRead;
 
@@ -194,6 +196,24 @@ impl Client {
                     &config.bucket,
                 ))
             }
+            #[cfg(feature = "drive")]
+            Provider::GoogleDrive => {
+                let access_token = config.credentials["oauth_access_token"]
+                    .as_str()
+                    .ok_or_else(|| crate::error::Error::Config("missing oauth_access_token".into()))?
+                    .to_string();
+                let root_folder_id = config.credentials["root_folder_id"]
+                    .as_str()
+                    .map(|s| s.to_string());
+                Arc::new(DriveProvider::new(DriveProviderOptions {
+                    access_token,
+                    root_folder_id,
+                }).await?)
+            }
+            #[cfg(not(feature = "drive"))]
+            Provider::GoogleDrive => return Err(crate::error::Error::Config("drive feature not enabled".into())),
+            Provider::Dropbox => return Err(crate::error::Error::Config("dropbox not implemented".into())),
+            Provider::OneDrive => return Err(crate::error::Error::Config("onedrive not implemented".into())),
         };
 
         Ok(provider)
