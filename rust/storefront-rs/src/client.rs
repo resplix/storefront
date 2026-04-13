@@ -258,17 +258,17 @@ impl Client {
         R: AsyncRead + Send + Sync + Unpin + 'static,
     {
         const DEFAULT_PART_SIZE_MB: u64 = 5; // 5MB
-        const MAX_DIRECT_UPLOAD_SIZE: u64 = 5 * 1024 * 1024 * 1024; // 5GB
+        const MAX_DIRECT_UPLOAD_SIZE: u64 = 100 * 1024 * 1024; // 100MB
 
         match content_length {
             Some(length) if length <= MAX_DIRECT_UPLOAD_SIZE => {
-                // Small file or known size <= 5GB - single upload
+                // Small file or known size <= 100MB - single upload
                 tracing::info!("Using direct stream upload for path: {} ({} bytes)", path, length);
                 self.provider.upload(path, Box::new(data), Some(length)).await
             }
-            Some(length) => {
-                // Known size > 5GB - must use multipart
-                tracing::info!("Large file ({} bytes), using multipart upload for path: {}", length, path);
+            Some(_length) => {
+                // Known size > 100MB - must use multipart
+                tracing::info!("Known size exceeds 100MB, using multipart upload for path: {}", path);
                 self.provider.upload_multi_part(path, Box::new(data), DEFAULT_PART_SIZE_MB).await
             }
             None => {
