@@ -353,7 +353,7 @@ impl StorageProvider for AzureProvider {
     }
 
     fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
-        None // TODO: implement Azure block blob multipart sink
+        Some(Arc::new(self.clone()))
     }
 }
 
