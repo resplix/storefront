@@ -10,7 +10,8 @@ use google_cloud_storage::http::objects::upload::{Media, UploadObjectRequest, Up
 use google_cloud_storage::client::Client;
 use google_cloud_storage::sign::{SignedURLOptions, SignedURLMethod};
 use std::time::Duration;
-use request;
+use google_cloud_storage::http::resumable_upload_client::{ResumableUploadClient, UploadStatus};
+use reqwest;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
@@ -361,9 +362,6 @@ async fn presign_url(&self, path: &str, method: &str, expires_in: u64) -> Result
         Some(Arc::new(self.clone()))
     }
 }
-
-use google_cloud_storage::http::resumable_upload_client::{ResumableUploadClient, UploadStatus};
-use reqwest;
 
 #[async_trait]
 impl MultipartSink for GcsNativeProvider {
