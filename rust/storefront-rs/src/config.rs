@@ -17,6 +17,12 @@ pub enum Provider {
     #[serde(rename = "backblaze_b2", alias = "backblaze-b2", alias = "b2")]
     BackblazeB2,
     Local,
+    #[serde(rename = "google_drive", alias = "google-drive", alias = "gdrive", alias = "drive")]
+    GoogleDrive,
+    #[serde(rename = "dropbox")]
+    Dropbox,
+    #[serde(rename = "onedrive", alias = "one_drive", alias = "one-drive")]
+    OneDrive,
 }
 
 impl AsRef<str> for Provider {
@@ -32,6 +38,9 @@ impl AsRef<str> for Provider {
             Provider::Minio => "minio",
             Provider::BackblazeB2 => "backblaze_b2",
             Provider::Local => "local",
+            Provider::GoogleDrive => "google_drive",
+            Provider::Dropbox => "dropbox",
+            Provider::OneDrive => "onedrive",
         }
     }
 }
