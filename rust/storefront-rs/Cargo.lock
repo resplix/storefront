@@ -1613,6 +1613,7 @@ checksum = "a0ade65b0e4fa9cb4b6f147c8e726803bff453e3190910a53cbd3b0c019f5c2a"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "chrono",
  "serde",
  "serde_json",
  "serde_with",
@@ -3472,6 +3473,7 @@ dependencies = [
  "futures",
  "google-cloud-auth",
  "google-cloud-storage",
+ "google-cloud-wkt",
  "hyper 0.14.32",
  "mockall",
  "reqwest 0.11.27",
