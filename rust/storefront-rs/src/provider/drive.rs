@@ -176,18 +176,31 @@ impl StorageProvider for DriveProvider {
     async fn upload(
         &self,
         path: &str,
-        data: Pin<Box<dyn AsyncRead + Send + Sync>>,
-        size_hint: Option<u64>,
-    ) -> Result<ObjectMetadata> {
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        content_length: Option<u64>,
+    ) -> Result<String> {
         return Err(Error::Provider("Drive upload not fully implemented yet".to_string()));
     }
 
-    async fn download(&self, path: &str) -> Result<Pin<Box<dyn AsyncRead + Send + Sync>>> {
+    async fn upload_multi_part(
+        &self, 
+        path: &str, 
+        data: Box<dyn tokio::io::AsyncRead + Send + Unpin + 'static>,
+        part_size: u64,
+    ) -> Result<String> {
+        return Err(Error::Provider("Drive multipart upload not implemented".to_string()));
+    }
+
+    async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         return Err(Error::Provider("Drive download not fully implemented yet".to_string()));
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
         return Err(Error::Provider("Drive delete not fully implemented yet".to_string()));
+    }
+
+    async fn exists(&self, path: &str) -> Result<bool> {
+        return Err(Error::Provider("Drive exists not fully implemented yet".to_string()));
     }
 
     async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
@@ -202,7 +215,12 @@ impl StorageProvider for DriveProvider {
         return Err(Error::Provider("Drive copy not fully implemented yet".to_string()));
     }
 
-    async fn presign_url(&self, path: &str, expires_in_seconds: u32) -> Result<crate::presign::PresignedUrl> {
+    async fn presign_url(
+        &self,
+        path: &str,
+        method: &str,
+        expires_in: u64,
+    ) -> Result<crate::presign::PresignedUrl> {
         Err(Error::Provider("Google Drive does not support generic presigned URLs".to_string()))
     }
 
