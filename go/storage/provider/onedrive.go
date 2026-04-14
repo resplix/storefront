@@ -10,32 +10,31 @@ import (
 
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
-	"github.com/microsoftgraph/msgraph-sdk-go/drives"
+	"github.com/microsoft/kiota-abstractions-go"
 )
 
 // OneDriveProvider implements OneDrive storage via Microsoft Graph.
 type OneDriveProvider struct {
-	client *msgraphsdk.GraphServiceClient
+	client  *msgraphsdk.GraphServiceClient
 	driveID string
+}
+
+// roundTripper is used for custom HTTP transport if needed, 
+// though the SDK handles most things via the RequestAdapter.
+type roundTripper struct {
+	token string
+	base  http.RoundTripper
+}
+
+func (rt *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	req.Header.Set("Authorization", "Bearer "+rt.token)
+	return rt.base.RoundTrip(req)
 }
 
 // NewOneDriveProvider creates a new OneDrive provider.
 func NewOneDriveProvider(accessToken string, driveID string) (*OneDriveProvider, error) {
-	// Simple static token provider for prototype
-	httpClient := &http.Client{
-		Transport: &roundTripper{
-			token: accessToken,
-			base:  http.DefaultTransport,
-		},
-	}
-
-	// The SDK usually wants an adapter, but we can wrap it.
-	// For this prototype, we'll use a simplified structure or direct HTTP if needed.
-	// However, let's try to follow the SDK pattern.
-	// Actually, msgraph-sdk-go is quite complex to set up with just a token without an adapter.
-	// I'll use a simplified implementation for now.
-	
-	adapter, err := msgraphsdk.NewGraphRequestAdapter(&staticTokenCredential{token: accessToken})
+	authProvider := &staticTokenCredential{token: accessToken}
+	adapter, err := msgraphsdk.NewGraphRequestAdapter(authProvider)
 	if err != nil {
 		return nil, err
 	}
@@ -55,26 +54,22 @@ type staticTokenCredential struct {
 	token string
 }
 
-func (c *staticTokenCredential) GetToken(ctx context.Context, options interface{}) (interface{}, error) {
-	// This is a dummy to satisfy simplified logic if needed
-	return nil, nil
+func (c *staticTokenCredential) AuthenticateRequest(ctx context.Context, request *abstractions.RequestInformation, additionalAuthenticationContext map[string]interface{}) error {
+	if request.Headers == nil {
+		request.Headers = abstractions.NewRequestHeaders()
+	}
+	request.Headers.Add("Authorization", "Bearer "+c.token)
+	return nil
 }
 
-// NOTE: msgraph-sdk-go might be too heavy for a quick prototype without proper auth providers.
-// I'll provide the structural implementation.
-
 func (p *OneDriveProvider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
-	// Simplified upload using the SDK
 	content, err := io.ReadAll(data)
 	if err != nil {
 		return "", err
 	}
 
-	item := models.NewDriveItem()
-	item.SetContent(content)
-	
-	// Graph path: /drives/{drive-id}/root:/{path}:/content
-	res, err := p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(path).Content().Put(ctx, content, nil)
+	// Graph path: /drives/{drive-id}/items/root:/{path}:/content
+	res, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Content().Put(ctx, content, nil)
 	if err != nil {
 		return "", fmt.Errorf("onedrive upload failed: %w", err)
 	}
@@ -83,15 +78,16 @@ func (p *OneDriveProvider) Upload(ctx context.Context, path string, data io.Read
 }
 
 func (p *OneDriveProvider) Download(ctx context.Context, path string) ([]byte, error) {
-	res, err := p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(path).Content().Get(ctx, nil)
+	res, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Content().Get(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("onedrive download failed: %w", err)
 	}
+	defer res.Close()
 	return io.ReadAll(res)
 }
 
 func (p *OneDriveProvider) Delete(ctx context.Context, path string) error {
-	err := p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(path).Delete(ctx, nil)
+	err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Delete(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("onedrive delete failed: %w", err)
 	}
@@ -99,7 +95,7 @@ func (p *OneDriveProvider) Delete(ctx context.Context, path string) error {
 }
 
 func (p *OneDriveProvider) Exists(ctx context.Context, path string) (bool, error) {
-	_, err := p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(path).Get(ctx, nil)
+	_, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Get(ctx, nil)
 	if err != nil {
 		return false, nil
 	}
@@ -107,14 +103,15 @@ func (p *OneDriveProvider) Exists(ctx context.Context, path string) (bool, error
 }
 
 func (p *OneDriveProvider) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
-	var requestBuilder *drives.ItemRootChildrenRequestBuilder
+	var res models.DriveItemCollectionResponseable
+	var err error
+
 	if prefix == "" || prefix == "/" {
-		requestBuilder = p.client.Drives().ByDriveId(p.driveID).Root().Children()
+		res, err = p.client.Drives().ByDriveId(p.driveID).Root().Children().Get(ctx, nil)
 	} else {
-		requestBuilder = p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(prefix).Children()
+		res, err = p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(prefix)).Children().Get(ctx, nil)
 	}
 
-	res, err := requestBuilder.Get(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("onedrive list failed: %w", err)
 	}
@@ -138,7 +135,7 @@ func (p *OneDriveProvider) List(ctx context.Context, prefix string) ([]ObjectInf
 }
 
 func (p *OneDriveProvider) Stat(ctx context.Context, path string) (*ObjectMetadata, error) {
-	item, err := p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(path).Get(ctx, nil)
+	item, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Get(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("onedrive stat failed: %w", err)
 	}
@@ -184,7 +181,7 @@ func (p *OneDriveProvider) PresignURL(ctx context.Context, path, method string, 
 		return nil, fmt.Errorf("onedrive only supports presigned GET URLs in this prototype")
 	}
 
-	item, err := p.client.Drives().ByDriveId(p.driveID).Root().ItemByPath(path).Get(ctx, nil)
+	item, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Get(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -200,4 +197,12 @@ func (p *OneDriveProvider) PresignURL(ctx context.Context, path, method string, 
 		Method:    "GET",
 		ExpiresAt: time.Now().Add(1 * time.Hour), // Usually valid for 1 hour
 	}, nil
+}
+
+func (p *OneDriveProvider) itemPath(path string) string {
+	path = strings.TrimPrefix(path, "/")
+	if path == "" {
+		return "root"
+	}
+	return "root:/" + path + ":"
 }

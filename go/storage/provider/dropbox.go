@@ -28,7 +28,7 @@ func NewDropboxProvider(token string) *DropboxProvider {
 
 func (p *DropboxProvider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
 	path = normalizeDropboxPath(path)
-	arg := files.NewCommitInfo(path)
+	arg := files.NewUploadArg(path)
 	
 	res, err := p.client.Upload(arg, data)
 	if err != nil {
