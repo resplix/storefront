@@ -15,6 +15,9 @@ const (
 	ProviderMinio             Provider = "minio"
 	ProviderBackblazeB2       Provider = "backblaze_b2"
 	ProviderLocal             Provider = "local"
+	ProviderGoogleDrive       Provider = "google_drive"
+	ProviderDropbox           Provider = "dropbox"
+	ProviderOneDrive          Provider = "onedrive"
 )
 
 // Config holds client configuration
