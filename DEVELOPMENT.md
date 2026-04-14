@@ -161,6 +161,27 @@ Each language implements a StorageProvider trait/interface with methods:
 - `Exists(ctx, path)` → bool
 - `PresignURL(ctx, path, method, expires)` → PresignedURL
 
+## Provider-Specific Setup
+
+### Google Drive (Rust)
+
+The Google Drive provider uses the `google-drive3` v7 SDK, which aligns with `hyper` 1.x.
+
+**Authentication:**
+
+The provider expects an access token passed as a `String` in the credentials JSON. This allows the caller to handle the identity flow (e.g., using `yup-oauth2` or another OAuth manager) and refresh tokens as needed before passing them to Storefront.
+
+```json
+{
+  "token": "your-access-token-string"
+}
+```
+
+**Metadata Consistency:**
+
+Drive v7 integration standardizes the metadata surface. The `stat()` method extracts the `size` property from the Drive API and maps it to the unified `size_bytes` field in `ObjectMetadata`.
+
+
 ## Adding a New Provider
 
 ### Rust Broadcast Pipeline

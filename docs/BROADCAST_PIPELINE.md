@@ -101,7 +101,23 @@ The current implementation is still intentionally minimal:
 - it evaluates success after workers finish
 - it does not yet abort stragglers early when quorum is satisfied
 - it does not yet include retries or per-target timeouts
-- it does not yet wire S3/R2/GCS providers into `MultipartSink`
+- it does not yet wiring Azure providers into `MultipartSink`
+
+## Monolithic Provider Support
+
+While the broadcast pipeline is optimized for native multipart sinks (S3, GCS, R2), it also supports monolithic consumer providers (Google Drive, Dropbox, OneDrive) through the `MonolithicSinkAdapter`.
+
+### The Adapter Pattern
+
+Since consumer clouds often lack a native multipart "parts" API, Storefront uses a `tokio::io::duplex` bridge to wrap these providers:
+
+1.  The adapter implements `MultipartSink`.
+2.  `begin()` spawns a background task that calls the provider's `upload()` method.
+3.  `upload_part()` sends chunks over the duplex pipe.
+4.  The background task reads from the pipe and streams data to the cloud.
+5.  `commit()` closes the pipe and waits for the upload to finalize.
+
+This allows you to broadcast to both high-scale object stores and consumer drives in a single unified pipeline.
 
 ## Next Steps
 
@@ -355,22 +371,17 @@ match report.mode {
 
 Different providers have different multipart capabilities:
 
-- **S3, R2, GCS (S3-compatible), B2**: Full multipart support via `MultipartSink`
-- **GCS Native**: Basic resumable upload support (can be extended)
-- **Azure**: Multipart support planned (currently disabled due to SDK version issues)
+- **S3, R2, GCS (S3-compatible), B2**: Full multipart support via native `MultipartSink`
+- **GCS Native**: Native resumable upload support
+- **Consumer Clouds (Drive, Dropbox, OneDrive)**: Supported via `MonolithicSinkAdapter` (streaming bridge)
 - **Local**: Full multipart support for development/testing
 
 Check provider capabilities before broadcasting:
 
 ```rust
-if let Some(sink) = client.provider().as_multipart_sink() {
-    // Provider supports multipart uploads
-    let target = client.as_broadcast_target("my-target", &path)?;
-    // Use in broadcast
-} else {
-    // Fallback to single-part upload
-    client.upload(&path, data, content_length).await?;
-}
+// Any client that can be a broadcast target is supported
+let target = client.as_broadcast_target("my-target", &path)?;
+// Use in broadcast
 ```
 
 This design reduces the LOC users need to write for multicloud replication by providing a unified interface for concurrent uploads across multiple providers.

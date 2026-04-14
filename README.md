@@ -79,13 +79,14 @@ This ensures:
 
 Lifecycle is intentionally boring in the current Rust implementation: your app decides what is stale, and Storefront provides the storage-side utility methods to inspect, transition, delete, and restore objects.
 
-- ✅ **Multi-Provider:** Azure Blob, AWS S3, R2, GCS, DigitalOcean Spaces, Wasabi, MinIO, Backblaze B2 (S3-compatible), local filesystem
-- ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js (via N-API), and Python (via PyO3)
+- ✅ **Multi-Provider:** Azure Blob, AWS S3, R2, GCS, DigitalOcean Spaces, Wasabi, MinIO, Backblaze B2, Google Drive, Dropbox, OneDrive
+- ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js, and Python
+- ✅ **Modernized Consumer Support:** Drive (API v7), Dropbox, and OneDrive now first-class citizens in the storage layer
+
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
 - ✅ **High-Performance Streaming:** Zero-copy async `AsyncRead` pipeline for Rust (Resplix pipeline optimization)
-- ✅ **Optional Broadcast Pipeline:** Rust `pipeline` module for fanout/multicloud upload orchestration over shared `Arc<[u8]>` chunks
+- ✅ **Optional Broadcast Pipeline:** Rust `pipeline` module for fanout/multicloud upload orchestration; supports both multipart-native and monolithic (Drive/Dropbox/OneDrive) sinks
 - ✅ **Automatic Multipart Fallback:** Intelligently switches to multipart/resumable uploads if `content_length` is missing or > 5GB
-- ✅ **Granular Control:** User-defined part sizes for fine-tuned memory management during large transfers
 - ✅ **FFI Compatibility:** Specialized `Vec<u8>` shims for seamless Python and Node.js integration
 - ✅ **Deterministic Paths:** Same inputs → same paths across languages (verified by comprehensive conformance fixtures)
 - ✅ **Provider Agnostic:** Swap backends via config, not code
@@ -347,7 +348,7 @@ Azure now follows the native-backend path in both languages as well:
 - native tier transitions and archive rehydration are exposed through the provider surface
 - SAS/presign URLs are still intentionally left out of the current Storefront Azure backends
 
-For advanced multicloud replication or transit workflows, the Rust crate now also exposes an optional `pipeline` module. The design note is in [docs/BROADCAST_PIPELINE.md](docs/BROADCAST_PIPELINE.md).
+For advanced multicloud replication or transit workflows, the Rust crate now also exposes an optional `pipeline` module. This module supports broadcasting data to both multipart-native providers (S3/GCS) and monolithic providers (Drive/Dropbox) via the `MonolithicSinkAdapter`. The design note is in [docs/BROADCAST_PIPELINE.md](docs/BROADCAST_PIPELINE.md).
 
 ```rust
 use storefront::{

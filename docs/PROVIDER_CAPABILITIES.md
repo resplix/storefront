@@ -66,6 +66,9 @@ In the current Rust lifecycle utility:
 | MinIO | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative because lifecycle/restore support depends on deployment wiring. |
 | Backblaze B2 (S3 API) | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Requires the account's S3 endpoint; lifecycle remains managed in Storefront. |
 | GCS native SDK | `GcsNative` | yes | yes | yes | yes | yes | no | no | yes | Native storage classes and metadata surface. No presign helper exposed in `storefront-rs` yet. |
+| Google Drive | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized v7 API support. Broadcast support via `MonolithicSinkAdapter`. |
+| Dropbox | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized lifecycle schemas (`size_bytes`). Broadcast support via adapter. |
+| OneDrive | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized error handling and lifecycle schemas. Broadcast support via adapter. |
 | Local | `Local` | yes | yes | yes | yes | no | no | no | yes | Filesystem-backed development provider rooted at `credentials.base_path/{bucket}`. |
 
 ## Why GCS Stays Split
@@ -238,9 +241,19 @@ Wasabi exposes S3-style lifecycle controls and is a good candidate for the share
 
 MinIO supports lifecycle management and tiering to remote targets, but that behavior is deployment-dependent. Treat MinIO capability values as environment-sensitive, not universal.
 
-### Backblaze B2
+### Google Drive
 
-Backblaze supports both a native API and an S3-compatible API. For Storefront, the S3-compatible route is the obvious first implementation because it already supports core calls like copy, multipart, and presigned URLs.
+- **Modernized:** April 14, 2026.
+- **SDK:** `google-drive3` v7.0.0+.
+- **Features:** Supports `list`, `stat`, `upload`, `download`, and `delete`.
+- **Broadcast:** Supported via `MonolithicSinkAdapter`.
+- **Note:** Standardized on `size_bytes` metadata for consistent cross-provider reporting.
+
+### Dropbox & OneDrive
+
+- **Modernized:** April 14, 2026.
+- **Features:** Consistent metadata surface with `size_bytes` and robust error handling for existence checks.
+- **Broadcast:** Both participate in the broadcast pipeline through the monolithic adapter bridge.
 
 ## Design Rules Going Forward
 

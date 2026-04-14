@@ -338,6 +338,16 @@ for record in stale_records_from_your_db {
 
 That keeps Storefront focused on storage execution, not business policy ownership.
 
+## Metadata Surface Consistency
+
+Storefront modernizes diverse provider metadata into a unified schema in Rust:
+
+- `size_bytes`: The canonical field for object size in bytes (replaces provider-specific names like `size` or `ContentLength`).
+- `etag`: Consistent ETag representation.
+- `last_modified`: Standardized UTC timestamps.
+
+This ensures that downstream lifecycle workers can calculate staleness or audit storage costs without branching on provider-specific logic.
+
 ## Important Limitation Today
 
 If you use managed tier buckets, Storefront does not yet maintain an internal object ledger that says:
