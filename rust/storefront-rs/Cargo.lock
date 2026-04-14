@@ -3572,7 +3572,7 @@ dependencies = [
  "google-cloud-storage",
  "google-cloud-wkt",
  "google-drive3",
- "hyper 1.9.0",
+ "http-body-util",
  "hyper-rustls 0.27.8",
  "hyper-util",
  "mockall",
