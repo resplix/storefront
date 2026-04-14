@@ -2,10 +2,11 @@ use std::sync::Arc;
 use tokio::io::AsyncRead;
 use async_trait::async_trait;
 use dashmap::DashMap;
+use http_body_util::BodyExt;
 use std::pin::Pin;
 use std::future::Future;
 
-use google_drive3::{DriveHub, hyper, hyper_rustls, hyper_util, common};
+use google_drive3::{DriveHub, hyper_rustls, hyper_util, common};
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
@@ -15,6 +16,21 @@ use super::{ProviderCapabilities, StorageProvider};
 pub struct DriveProviderOptions {
     pub access_token: String,
     pub root_folder_id: Option<String>,
+}
+
+#[derive(Clone)]
+struct StaticToken {
+    token: String,
+}
+
+impl common::GetToken for StaticToken {
+    fn get_token<'a>(
+        &'a self,
+        _scopes: &'a [&str],
+    ) -> Pin<Box<dyn Future<Output = std::result::Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>> + Send + 'a>> {
+        let token = Some(self.token.clone());
+        Box::pin(async move { Ok(token) })
+    }
 }
 
 pub struct DriveProvider {
@@ -38,7 +54,8 @@ impl DriveProvider {
             hyper_util::rt::TokioExecutor::new()
         ).build(connector);
 
-        let hub = DriveHub::new(client, Box::new(options.access_token));
+        let auth = StaticToken { token: options.access_token };
+        let hub = DriveHub::new(client, auth);
 
         Ok(Self {
             hub,
@@ -48,9 +65,7 @@ impl DriveProvider {
     }
 
     async fn resolve_or_create_folder_chain(&self, path: &str) -> Result<String> {
-        // Splitting path into directory components
         let mut components: Vec<&str> = path.split('/').collect();
-        // Remove the leaf node (filename) to only resolve directories
         if !components.is_empty() {
             components.pop();
         }
@@ -84,7 +99,6 @@ impl DriveProvider {
                 continue;
             }
 
-            // Not in cache, query Drive
             let q = format!("name = '{}' and '{}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false", component, current_parent_id);
             let result = self.hub.files().list().q(&q).doit().await;
             
@@ -95,7 +109,6 @@ impl DriveProvider {
                     current_parent_id = folder_id;
                 }
                 Ok(_) => {
-                    // Create folder
                     let mut new_folder = google_drive3::api::File::default();
                     new_folder.name = Some(component.to_string());
                     new_folder.mime_type = Some("application/vnd.google-apps.folder".to_string());
@@ -161,7 +174,7 @@ impl StorageProvider for DriveProvider {
     async fn upload(
         &self,
         path: &str,
-        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
+        mut data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         _content_length: Option<u64>,
     ) -> Result<String> {
         let parent_id = self.resolve_or_create_folder_chain(path).await?;
@@ -171,18 +184,15 @@ impl StorageProvider for DriveProvider {
         file.name = Some(filename.to_string());
         file.parents = Some(vec![parent_id]);
 
-        // Bridge AsyncRead to Sync Read via buffering for this monolithic provider.
-        // For true streaming of massive files, the SDK requires Read + Seek for its retry logic.
         let mut buffer = Vec::new();
-        let mut data = data;
         use tokio::io::AsyncReadExt;
         data.read_to_end(&mut buffer).await
-            .map_err(|e| Error::IO(e))?;
+            .map_err(|e| Error::Io(e))?;
         
         let cursor = std::io::Cursor::new(buffer);
         let (_, uploaded_file) = self.hub.files()
             .create(file)
-            .doit(cursor, "application/octet-stream".parse().unwrap(), google_drive3::common::UploadProtocol::Simple)
+            .upload(cursor, "application/octet-stream".parse().unwrap())
             .await
             .map_err(|e| Error::Provider(format!("Drive upload failed: {}", e)))?;
 
@@ -191,17 +201,17 @@ impl StorageProvider for DriveProvider {
 
     async fn upload_multi_part(
         &self,
-        path: &str,
-        data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
-        part_size: u64,
+        _path: &str,
+        _data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
+        _part_size: u64,
     ) -> Result<String> {
         return Err(Error::Provider("Drive multipart upload not implemented".to_string()));
     }
+
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let file_id = self.get_file_id(path).await?
             .ok_or_else(|| Error::NotFound(path.to_string()))?;
 
-        // In v7, we use param("alt", "media") to get the stream
         let (response, _) = self.hub.files().get(&file_id)
             .acknowledge_abuse(true)
             .param("alt", "media")
@@ -210,11 +220,11 @@ impl StorageProvider for DriveProvider {
             .map_err(|e| Error::Provider(format!("Drive download failed: {}", e)))?;
 
         let body = response.into_body();
-        // Convert hyper body to AsyncRead
+        
         use tokio_util::io::StreamReader;
         use futures::StreamExt;
         
-        let stream = body.map(|result| {
+        let stream = body.into_data_stream().map(|result| {
             result.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
         });
         
@@ -254,10 +264,10 @@ impl StorageProvider for DriveProvider {
             for file in files {
                 objects.push(ObjectInfo {
                     path: file.name.unwrap_or_default(),
-                    size: file.size.and_then(|s| s.parse().ok()).unwrap_or(0),
+                    size_bytes: file.size.map(|s| s as u64).unwrap_or(0),
                     last_modified: file.modified_time,
                     etag: file.md5_checksum,
-                    is_dir: file.mime_type.as_ref().map(|m| m == "application/vnd.google-apps.folder").unwrap_or(false),
+                    storage_class: if file.mime_type.as_ref().map(|m| m == "application/vnd.google-apps.folder").unwrap_or(false) { Some("folder".to_string()) } else { None },
                 });
             }
         }
@@ -274,38 +284,29 @@ impl StorageProvider for DriveProvider {
             .map_err(|e| Error::Provider(format!("Drive stat failed: {}", e)))?;
 
         Ok(ObjectMetadata {
-            size: file.size.and_then(|s| s.parse().ok()).unwrap_or(0),
-            content_type: file.mime_type,
+            path: path.to_string(),
+            size_bytes: file.size.map(|s| s as u64).unwrap_or(0),
             etag: file.md5_checksum,
             last_modified: file.modified_time,
-            created_at: file.created_time,
-            version_id: file.version.map(|v| v.to_string()),
-            storage_class: None,
+            storage_class: if file.mime_type.as_ref().map(|m| m == "application/vnd.google-apps.folder").unwrap_or(false) { Some("folder".to_string()) } else { None },
             metadata: std::collections::HashMap::new(),
         })
     }
 
-    async fn copy(&self, request: CopyRequest) -> Result<()> {
+    async fn copy(&self, _request: CopyRequest) -> Result<()> {
         return Err(Error::Provider("Drive copy not fully implemented yet".to_string()));
     }
 
     async fn presign_url(
         &self,
-        path: &str,
-        method: &str,
-        expires_in: u64,
+        _path: &str,
+        _method: &str,
+        _expires_in: u64,
     ) -> Result<String> {
         Err(Error::Provider("Google Drive does not support generic presigned URLs".to_string()))
     }
 
     fn as_multipart_sink(&self) -> Option<Arc<dyn MultipartSink>> {
-        // We use the MonolithicSinkAdapter to allow Drive to participate in 
-        // high-level broadcast pipelines via its monolithic upload() method.
-        // This requires the provider to be wrapped in an Arc.
-        // Since this is typically called on an already Arc'd provider, 
-        // we normally need Arc<Self>. 
-        // For now, return None and let the Client handle the wrapping if needed,
-        // or we can implement it if the trait was designed for it.
         None
     }
 }

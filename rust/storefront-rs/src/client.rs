@@ -238,7 +238,7 @@ impl Client {
                     .to_string();
                 let drive_location = config.credentials["drive_id"]
                     .as_str()
-                    .map(|s| onedrive_api::DriveLocation::drive_id(s.to_string()));
+                    .map(|s| onedrive_api::DriveLocation::from_id(onedrive_api::DriveId(s.to_string())));
                 Arc::new(OneDriveProvider::new(OneDriveProviderOptions {
                     access_token,
                     drive_location,

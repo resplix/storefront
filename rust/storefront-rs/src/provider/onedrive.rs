@@ -1,38 +1,35 @@
-use std::sync::Arc;
 use async_trait::async_trait;
-use onedrive_api::{OneDrive, ItemId, DriveItem};
+use onedrive_api::{OneDrive, DriveLocation};
+use onedrive_api::resource::DriveItem;
+use chrono::{DateTime, Utc};
 
 use crate::error::{Error, Result};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
-use crate::pipeline::MultipartSink;
+use crate::lifecycle::{ObjectInfo, ObjectMetadata};
 use super::{ProviderCapabilities, StorageProvider, ProviderClass};
 
 pub struct OneDriveProviderOptions {
     pub access_token: String,
-    pub drive_id: Option<String>,
+    pub drive_location: Option<DriveLocation>,
 }
 
 pub struct OneDriveProvider {
     client: OneDrive,
-    drive_id: String,
 }
 
 impl OneDriveProvider {
     pub fn new(options: OneDriveProviderOptions) -> Self {
-        let client = OneDrive::new(options.access_token, onedrive_api::DriveLocation::me());
-        Self { 
-            client,
-            drive_id: options.drive_id.unwrap_or_else(|| "me".to_string()),
-        }
+        let location = options.drive_location.unwrap_or(DriveLocation::me());
+        let client = OneDrive::new(options.access_token, location);
+        Self { client }
     }
 
     fn map_item(item: DriveItem) -> ObjectInfo {
         ObjectInfo {
             path: item.name.unwrap_or_default(),
-            size: item.size.unwrap_or(0) as u64,
-            last_modified: item.last_modified_date_time,
-            etag: item.e_tag,
-            is_dir: item.folder.is_some(),
+            size_bytes: item.size.unwrap_or(0) as u64,
+            last_modified: item.last_modified_date_time.and_then(|s| DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&Utc))),
+            etag: item.e_tag.map(|t| t.as_str().to_string()),
+            storage_class: if item.folder.is_some() { Some("folder".to_string()) } else { None },
         }
     }
 }
@@ -64,21 +61,21 @@ impl StorageProvider for OneDriveProvider {
         data.read_to_end(&mut buf).await
             .map_err(|e| Error::Provider(format!("Failed to read upload data: {}", e)))?;
 
-        // Simplified upload for prototype
-        // onedrive-api might need more complex interaction for large files, but for small files:
+        // Onedrive SDK v0.11 doesn't have item_by_path on OneDrive struct.
+        // It has a drive() method which returns a Drive object.
         self.client
-            .drive_with_id(&self.drive_id)
+            .drive()
             .item_by_path(path)
             .upload(&buf)
             .await
-            .map_err(|e| Error::Provider(format!("OneDrive upload failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("OneDrive upload failed: {:?}", e)))?;
 
         Ok(path.to_string())
     }
 
     async fn upload_multi_part(
         &self,
-        path: &str,
+        _path: &str,
         _data: Box<dyn tokio::io::AsyncRead + Send + Sync + Unpin + 'static>,
         _part_size: u64,
     ) -> Result<String> {
@@ -87,11 +84,11 @@ impl StorageProvider for OneDriveProvider {
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let url = self.client
-            .drive_with_id(&self.drive_id)
+            .drive()
             .item_by_path(path)
             .get_download_url()
             .await
-            .map_err(|e| Error::Provider(format!("OneDrive download failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("OneDrive download failed: {:?}", e)))?;
 
         let resp = reqwest::get(url)
             .await
@@ -106,17 +103,17 @@ impl StorageProvider for OneDriveProvider {
 
     async fn delete(&self, path: &str) -> Result<()> {
         self.client
-            .drive_with_id(&self.drive_id)
+            .drive()
             .item_by_path(path)
             .delete()
             .await
-            .map_err(|e| Error::Provider(format!("OneDrive delete failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("OneDrive delete failed: {:?}", e)))?;
         Ok(())
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
         match self.client
-            .drive_with_id(&self.drive_id)
+            .drive()
             .item_by_path(path)
             .get()
             .await {
@@ -128,37 +125,35 @@ impl StorageProvider for OneDriveProvider {
     async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
         let items = if let Some(p) = prefix {
             self.client
-                .drive_with_id(&self.drive_id)
+                .drive()
                 .item_by_path(p)
                 .list_children()
                 .await
         } else {
             self.client
-                .drive_with_id(&self.drive_id)
+                .drive()
                 .root()
                 .list_children()
                 .await
-        }.map_err(|e| Error::Provider(format!("OneDrive list failed: {}", e)))?;
+        }.map_err(|e| Error::Provider(format!("OneDrive list failed: {:?}", e)))?;
 
         Ok(items.into_iter().map(Self::map_item).collect())
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
         let item = self.client
-            .drive_with_id(&self.drive_id)
+            .drive()
             .item_by_path(path)
             .get()
             .await
-            .map_err(|e| Error::Provider(format!("OneDrive stat failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("OneDrive stat failed: {:?}", e)))?;
 
         Ok(ObjectMetadata {
-            size: item.size.unwrap_or(0) as u64,
-            content_type: item.file.and_then(|f| f.mime_type),
-            etag: item.e_tag,
-            last_modified: item.last_modified_date_time,
-            created_at: item.created_date_time,
-            version_id: None,
-            storage_class: None,
+            path: path.to_string(),
+            size_bytes: item.size.unwrap_or(0) as u64,
+            etag: item.e_tag.map(|t| t.as_str().to_string()),
+            last_modified: item.last_modified_date_time.and_then(|s| DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&Utc))),
+            storage_class: if item.folder.is_some() { Some("folder".to_string()) } else { None },
             metadata: std::collections::HashMap::new(),
         })
     }
@@ -170,11 +165,11 @@ impl StorageProvider for OneDriveProvider {
         _expires_in: u64,
     ) -> Result<String> {
         let url = self.client
-            .drive_with_id(&self.drive_id)
+            .drive()
             .item_by_path(path)
             .get_download_url()
             .await
-            .map_err(|e| Error::Provider(format!("OneDrive presign failed: {}", e)))?;
+            .map_err(|e| Error::Provider(format!("OneDrive presign failed: {:?}", e)))?;
         Ok(url)
     }
 }

@@ -82,11 +82,11 @@ impl MultipartSink for MonolithicSinkAdapter {
         self.active_uploads.insert(upload_id.clone(), writer);
         
         let provider = self.provider.clone();
-        let path = path.to_string();
+        let path_clone = path.to_string();
         
         // Spawn background upload
         tokio::spawn(async move {
-            let _ = provider.upload(&path, Box::new(reader), None).await;
+            let _ = provider.upload(&path_clone, Box::new(reader), None).await;
         });
 
         Ok(MultipartUploadId {
