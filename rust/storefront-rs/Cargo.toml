@@ -45,8 +45,8 @@ bytes = "1.11.1"
 anyhow = "1.0.102"
 clap = { version = "4.0", features = ["derive"] }
 aws-smithy-types = "1.4.7"
-hyper = { version = "1.9.0", features = ["full"] }
 tokio-stream = "0.1.18"
+http-body-util = "0.1"
 
 # Consumer Cloud (feature-gated)
 google-drive3 = { version = "7.0.0", optional = true }
