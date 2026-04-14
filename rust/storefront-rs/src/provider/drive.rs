@@ -1,9 +1,9 @@
 use std::sync::Arc;
+use tokio::io::AsyncRead;
 use async_trait::async_trait;
 use dashmap::DashMap;
 
 use google_drive3::{DriveHub, hyper_rustls, hyper_util};
-use yup_oauth2::hyper;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
@@ -194,8 +194,9 @@ impl StorageProvider for DriveProvider {
         
         use tokio_util::io::StreamReader;
         use futures::StreamExt;
+        use http_body_util::BodyExt;
         
-        let stream = body.into().map(|result: std::result::Result<bytes::Bytes, hyper::Error>| {
+        let stream = body.into_data_stream().map(|result: std::result::Result<bytes::Bytes, google_drive3::hyper::Error>| {
             result.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
         });
         
