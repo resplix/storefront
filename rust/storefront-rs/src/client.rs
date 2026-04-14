@@ -212,8 +212,36 @@ impl Client {
             }
             #[cfg(not(feature = "drive"))]
             Provider::GoogleDrive => return Err(crate::error::Error::Config("drive feature not enabled".into())),
-            Provider::Dropbox => return Err(crate::error::Error::Config("dropbox not implemented".into())),
-            Provider::OneDrive => return Err(crate::error::Error::Config("onedrive not implemented".into())),
+            
+            #[cfg(feature = "dropbox")]
+            Provider::Dropbox => {
+                let token = config.credentials["token"]
+                    .as_str()
+                    .ok_or_else(|| crate::error::Error::Config("missing dropbox token".into()))?
+                    .to_string();
+                Arc::new(DropboxProvider::new(DropboxProviderOptions {
+                    token,
+                }))
+            }
+            #[cfg(not(feature = "dropbox"))]
+            Provider::Dropbox => return Err(crate::error::Error::Config("dropbox feature not enabled".into())),
+
+            #[cfg(feature = "onedrive")]
+            Provider::OneDrive => {
+                let access_token = config.credentials["access_token"]
+                    .as_str()
+                    .ok_or_else(|| crate::error::Error::Config("missing onedrive access_token".into()))?
+                    .to_string();
+                let drive_id = config.credentials["drive_id"]
+                    .as_str()
+                    .map(|s| s.to_string());
+                Arc::new(OneDriveProvider::new(OneDriveProviderOptions {
+                    access_token,
+                    drive_id,
+                }))
+            }
+            #[cfg(not(feature = "onedrive"))]
+            Provider::OneDrive => return Err(crate::error::Error::Config("onedrive feature not enabled".into())),
         };
 
         Ok(provider)
