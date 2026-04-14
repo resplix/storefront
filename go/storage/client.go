@@ -123,6 +123,12 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 			basePath = "./data"
 		}
 		return provider.NewLocalProvider(basePath, config.Bucket), nil
+	case ProviderGoogleDrive:
+		return provider.NewDriveProvider(ctx, credentialString(config, "access_token"), credentialString(config, "root_folder_id"))
+	case ProviderDropbox:
+		return provider.NewDropboxProvider(credentialString(config, "token")), nil
+	case ProviderOneDrive:
+		return provider.NewOneDriveProvider(credentialString(config, "access_token"), credentialString(config, "drive_id"))
 	default:
 		return nil, NewError(ErrorTypeConfig, "unsupported provider")
 	}
