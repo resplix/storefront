@@ -12,7 +12,11 @@ use crate::provider::{
     S3Provider, S3ProviderOptions, SpacesProvider, StorageProvider, WasabiProvider,
 };
 #[cfg(feature = "drive")]
-use crate::provider::{DriveProvider, DriveProviderOptions};
+pub use crate::provider::{DriveProvider, DriveProviderOptions};
+#[cfg(feature = "dropbox")]
+pub use crate::provider::{DropboxProvider, DropboxProviderOptions};
+#[cfg(feature = "onedrive")]
+pub use crate::provider::{OneDriveProvider, OneDriveProviderOptions};
 use std::sync::Arc;
 use tokio::io::AsyncRead;
 
@@ -232,12 +236,12 @@ impl Client {
                     .as_str()
                     .ok_or_else(|| crate::error::Error::Config("missing onedrive access_token".into()))?
                     .to_string();
-                let drive_id = config.credentials["drive_id"]
+                let drive_location = config.credentials["drive_id"]
                     .as_str()
-                    .map(|s| s.to_string());
+                    .map(|s| onedrive_api::DriveLocation::drive_id(s.to_string()));
                 Arc::new(OneDriveProvider::new(OneDriveProviderOptions {
                     access_token,
-                    drive_id,
+                    drive_location,
                 }))
             }
             #[cfg(not(feature = "onedrive"))]
