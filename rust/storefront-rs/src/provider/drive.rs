@@ -3,10 +3,10 @@ use tokio::io::AsyncRead;
 use async_trait::async_trait;
 use dashmap::DashMap;
 use http_body_util::BodyExt;
-use std::pin::Pin;
-use std::future::Future;
 
 use google_drive3::{DriveHub, hyper_rustls, hyper_util, common};
+use common::GetToken;
+use yup_oauth2::hyper;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata};
@@ -16,21 +16,6 @@ use super::{ProviderCapabilities, StorageProvider};
 pub struct DriveProviderOptions {
     pub access_token: String,
     pub root_folder_id: Option<String>,
-}
-
-#[derive(Clone)]
-struct StaticToken {
-    token: String,
-}
-
-impl common::GetToken for StaticToken {
-    fn get_token<'a>(
-        &'a self,
-        _scopes: &'a [&str],
-    ) -> Pin<Box<dyn Future<Output = std::result::Result<Option<String>, Box<dyn std::error::Error + Send + Sync>>> + Send + 'a>> {
-        let token = Some(self.token.clone());
-        Box::pin(async move { Ok(token) })
-    }
 }
 
 pub struct DriveProvider {
@@ -54,8 +39,7 @@ impl DriveProvider {
             hyper_util::rt::TokioExecutor::new()
         ).build(connector);
 
-        let auth = StaticToken { token: options.access_token };
-        let hub = DriveHub::new(client, auth);
+        let hub = DriveHub::new(client, options.access_token);
 
         Ok(Self {
             hub,
@@ -100,32 +84,31 @@ impl DriveProvider {
             }
 
             let q = format!("name = '{}' and '{}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false", component, current_parent_id);
-            let result = self.hub.files().list().q(&q).doit().await;
+            let (_, list) = self.hub.files().list().q(&q).doit().await
+                .map_err(|e| Error::Provider(format!("Drive list failed: {}", e)))?;
             
-            match result {
-                Ok((_, ref list)) if list.files.as_ref().map(|f| !f.is_empty()).unwrap_or(false) => {
-                    let folder_id = list.files.as_ref().unwrap()[0].id.clone().unwrap();
+            if let Some(files) = list.files {
+                if !files.is_empty() {
+                    let folder_id = files[0].id.clone().unwrap_or_default();
                     self.folder_cache.insert(current_logical_path.clone(), folder_id.clone());
                     current_parent_id = folder_id;
+                    continue;
                 }
-                Ok(_) => {
-                    let mut new_folder = google_drive3::api::File::default();
-                    new_folder.name = Some(component.to_string());
-                    new_folder.mime_type = Some("application/vnd.google-apps.folder".to_string());
-                    new_folder.parents = Some(vec![current_parent_id.clone()]);
-
-                    let create_result = self.hub.files().create(new_folder).doit().await;
-                    match create_result {
-                        Ok((_, file)) => {
-                            let folder_id = file.id.unwrap();
-                            self.folder_cache.insert(current_logical_path.clone(), folder_id.clone());
-                            current_parent_id = folder_id;
-                        }
-                        Err(e) => return Err(Error::Provider(format!("Failed to create Drive folder {}: {}", component, e))),
-                    }
-                }
-                Err(e) => return Err(Error::Provider(format!("Failed to list Drive folders for parent {}: {}", current_parent_id, e))),
             }
+
+            let mut new_folder = google_drive3::api::File::default();
+            new_folder.name = Some(component.to_string());
+            new_folder.mime_type = Some("application/vnd.google-apps.folder".to_string());
+            new_folder.parents = Some(vec![current_parent_id.clone()]);
+
+            let (_, file) = self.hub.files().create(new_folder)
+                .upload(std::io::Cursor::new(Vec::<u8>::new()), "application/json".parse().unwrap())
+                .await
+                .map_err(|e| Error::Provider(format!("Failed to create Drive folder {}: {}", component, e)))?;
+            
+            let folder_id = file.id.ok_or_else(|| Error::Provider("No folder ID returned".into()))?;
+            self.folder_cache.insert(current_logical_path.clone(), folder_id.clone());
+            current_parent_id = folder_id;
         }
 
         Ok(current_parent_id)
@@ -138,19 +121,10 @@ impl DriveProvider {
         let parent_id = self.resolve_or_create_folder_chain(path).await?;
         
         let q = format!("name = '{}' and '{}' in parents and trashed = false", filename, parent_id);
-        let result = self.hub.files().list().q(&q).doit().await;
+        let (_, list) = self.hub.files().list().q(&q).doit().await
+            .map_err(|e| Error::Provider(format!("Failed to lookup Drive file: {}", e)))?;
 
-        match result {
-            Ok((_, list)) => {
-                if let Some(files) = list.files {
-                    if !files.is_empty() {
-                        return Ok(files[0].id.clone());
-                    }
-                }
-                Ok(None)
-            }
-            Err(e) => Err(Error::Provider(format!("Failed to lookup Drive file: {}", e))),
-        }
+        Ok(list.files.and_then(|f| f.into_iter().next()).and_then(|f| f.id))
     }
 }
 
@@ -224,11 +198,11 @@ impl StorageProvider for DriveProvider {
         use tokio_util::io::StreamReader;
         use futures::StreamExt;
         
-        let stream = body.into_data_stream().map(|result| {
+        let stream = body.into().map(|result: std::result::Result<bytes::Bytes, hyper::Error>| {
             result.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))
         });
         
-        Ok(Box::new(StreamReader::new(stream)))
+         Ok(Box::new(StreamReader::new(stream)))
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
@@ -263,10 +237,10 @@ impl StorageProvider for DriveProvider {
         if let Some(files) = list.files {
             for file in files {
                 objects.push(ObjectInfo {
-                    path: file.name.unwrap_or_default(),
+                    path: file.name.clone().unwrap_or_default(),
                     size_bytes: file.size.map(|s| s as u64).unwrap_or(0),
                     last_modified: file.modified_time,
-                    etag: file.md5_checksum,
+                    etag: file.md5_checksum.clone(),
                     storage_class: if file.mime_type.as_ref().map(|m| m == "application/vnd.google-apps.folder").unwrap_or(false) { Some("folder".to_string()) } else { None },
                 });
             }

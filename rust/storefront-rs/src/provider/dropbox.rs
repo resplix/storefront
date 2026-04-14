@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use crate::error::{Error, Result};
 use crate::lifecycle::{ObjectInfo, ObjectMetadata};
 use super::{ProviderCapabilities, StorageProvider, ProviderClass};
+use crate::pipeline::MultipartSink;
 
 pub struct DropboxProviderOptions {
     pub token: String,
@@ -76,12 +77,11 @@ impl StorageProvider for DropboxProvider {
         data.read_to_end(&mut buf).await
             .map_err(|e| Error::Provider(format!("Failed to read upload data: {}", e)))?;
 
-        let arg = files::CommitInfo::new(path.to_string());
-        match files::upload(&self.client, &arg, &buf) {
-            Ok(Ok(_)) => Ok(path.to_string()),
-            Ok(Err(e)) => Err(Error::Provider(format!("Dropbox upload error: {:?}", e))),
-            Err(e) => Err(Error::Provider(format!("Dropbox upload failed: {:?}", e))),
-        }
+        let arg = files::UploadArg::new(path.to_string());
+        files::upload(&self.client, &arg, &buf)
+            .map_err(|e| Error::Provider(format!("Dropbox upload failed: {:?}", e)))?;
+
+        Ok(path.to_string())
     }
 
     async fn upload_multi_part(
@@ -95,16 +95,11 @@ impl StorageProvider for DropboxProvider {
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let arg = files::DownloadArg::new(path.to_string());
-        let result = match files::download(&self.client, &arg, None, None) {
-            Ok(Ok(r)) => r,
-            Ok(Err(e)) => return Err(Error::Provider(format!("Dropbox download error: {:?}", e))),
-            Err(e) => return Err(Error::Provider(format!("Dropbox download failed: {:?}", e))),
-        };
+        let result = files::download(&self.client, &arg, None, None)
+            .map_err(|e| Error::Provider(format!("Dropbox download failed: {:?}", e)))?;
         
-        let body = result.body.ok_or_else(|| Error::NotFound(path.to_string()))?;
-        // Convert sync Read to AsyncRead via buffering for prototype
+        let mut body = result.body.ok_or_else(|| Error::NotFound(path.to_string()))?;
         let mut buf = Vec::new();
-        let mut body = body;
         std::io::copy(&mut body, &mut buf)
             .map_err(|e| Error::Provider(format!("Failed to read Dropbox download body: {}", e)))?;
 
@@ -113,18 +108,16 @@ impl StorageProvider for DropboxProvider {
 
     async fn delete(&self, path: &str) -> Result<()> {
         let arg = files::DeleteArg::new(path.to_string());
-        match files::delete_v2(&self.client, &arg) {
-            Ok(Ok(_)) => Ok(()),
-            Ok(Err(e)) => Err(Error::Provider(format!("Dropbox delete error: {:?}", e))),
-            Err(e) => Err(Error::Provider(format!("Dropbox delete failed: {:?}", e))),
-        }
+        files::delete_v2(&self.client, &arg)
+            .map_err(|e| Error::Provider(format!("Dropbox delete failed: {:?}", e)))?;
+        Ok(())
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
         let arg = files::GetMetadataArg::new(path.to_string());
         match files::get_metadata(&self.client, &arg) {
-            Ok(Ok(_)) => Ok(true),
-            Ok(Err(files::GetMetadataError::Path(files::LookupError::NotFound))) => Ok(false),
+            Ok(Metadata::File(_)) | Ok(Metadata::Folder(_)) => Ok(true),
+            Err(dropbox_sdk::Error::Api(files::GetMetadataError::Path(files::LookupError::NotFound))) => Ok(false),
             _ => Ok(false),
         }
     }
@@ -134,22 +127,16 @@ impl StorageProvider for DropboxProvider {
             .unwrap_or_else(|| "".to_string());
             
         let arg = files::ListFolderArg::new(path);
-        let result = match files::list_folder(&self.client, &arg) {
-            Ok(Ok(r)) => r,
-            Ok(Err(e)) => return Err(Error::Provider(format!("Dropbox list error: {:?}", e))),
-            Err(e) => return Err(Error::Provider(format!("Dropbox list failed: {:?}", e))),
-        };
+        let result = files::list_folder(&self.client, &arg)
+            .map_err(|e| Error::Provider(format!("Dropbox list failed: {:?}", e)))?;
 
         Ok(result.entries.into_iter().map(Self::map_metadata).collect())
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
         let arg = files::GetMetadataArg::new(path.to_string());
-        let result = match files::get_metadata(&self.client, &arg) {
-            Ok(Ok(r)) => r,
-            Ok(Err(e)) => return Err(Error::Provider(format!("Dropbox stat error: {:?}", e))),
-            Err(e) => return Err(Error::Provider(format!("Dropbox stat failed: {:?}", e))),
-        };
+        let result = files::get_metadata(&self.client, &arg)
+            .map_err(|e| Error::Provider(format!("Dropbox stat failed: {:?}", e)))?;
 
         match result {
             Metadata::File(f) => Ok(ObjectMetadata {
@@ -171,11 +158,12 @@ impl StorageProvider for DropboxProvider {
         _expires_in: u64,
     ) -> Result<String> {
         let arg = files::GetTemporaryLinkArg::new(path.to_string());
-        let result = match files::get_temporary_link(&self.client, &arg) {
-            Ok(Ok(r)) => r,
-            Ok(Err(e)) => return Err(Error::Provider(format!("Dropbox presign error: {:?}", e))),
-            Err(e) => return Err(Error::Provider(format!("Dropbox presign failed: {:?}", e))),
-        };
+        let result = files::get_temporary_link(&self.client, &arg)
+            .map_err(|e| Error::Provider(format!("Dropbox presign failed: {:?}", e)))?;
         Ok(result.link)
+    }
+
+    fn as_multipart_sink(&self) -> Option<std::sync::Arc<dyn MultipartSink>> {
+        None
     }
 }

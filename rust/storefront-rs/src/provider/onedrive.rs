@@ -1,11 +1,12 @@
 use async_trait::async_trait;
-use onedrive_api::{OneDrive, DriveLocation};
+use onedrive_api::{OneDrive, DriveLocation, ItemLocation};
 use onedrive_api::resource::DriveItem;
 use chrono::{DateTime, Utc};
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{ObjectInfo, ObjectMetadata};
 use super::{ProviderCapabilities, StorageProvider, ProviderClass};
+use crate::pipeline::MultipartSink;
 
 pub struct OneDriveProviderOptions {
     pub access_token: String,
@@ -27,8 +28,8 @@ impl OneDriveProvider {
         ObjectInfo {
             path: item.name.unwrap_or_default(),
             size_bytes: item.size.unwrap_or(0) as u64,
-            last_modified: item.last_modified_date_time.and_then(|s| DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&Utc))),
-            etag: item.e_tag.map(|t| t.as_str().to_string()),
+            last_modified: item.last_modified_date_time.as_ref().and_then(|s| DateTime::parse_from_rfc3339(s).ok().map(|dt| dt.with_timezone(&Utc))),
+            etag: item.e_tag.map(|t| t.0),
             storage_class: if item.folder.is_some() { Some("folder".to_string()) } else { None },
         }
     }
@@ -61,12 +62,9 @@ impl StorageProvider for OneDriveProvider {
         data.read_to_end(&mut buf).await
             .map_err(|e| Error::Provider(format!("Failed to read upload data: {}", e)))?;
 
-        // Onedrive SDK v0.11 doesn't have item_by_path on OneDrive struct.
-        // It has a drive() method which returns a Drive object.
+        let loc = ItemLocation::from_path(path).ok_or_else(|| Error::Provider("Invalid path".into()))?;
         self.client
-            .drive()
-            .item_by_path(path)
-            .upload(&buf)
+            .upload_small(loc, buf)
             .await
             .map_err(|e| Error::Provider(format!("OneDrive upload failed: {:?}", e)))?;
 
@@ -83,11 +81,9 @@ impl StorageProvider for OneDriveProvider {
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
-        let url = self.client
-            .drive()
-            .item_by_path(path)
-            .get_download_url()
-            .await
+        let loc = ItemLocation::from_path(path).ok_or_else(|| Error::Provider("Invalid path".into()))?;
+        
+        let url = self.client.get_item_download_url(loc).await
             .map_err(|e| Error::Provider(format!("OneDrive download failed: {:?}", e)))?;
 
         let resp = reqwest::get(url)
@@ -102,57 +98,52 @@ impl StorageProvider for OneDriveProvider {
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
+        let loc = ItemLocation::from_path(path).ok_or_else(|| Error::Provider("Invalid path".into()))?;
         self.client
-            .drive()
-            .item_by_path(path)
-            .delete()
+            .delete(loc)
             .await
             .map_err(|e| Error::Provider(format!("OneDrive delete failed: {:?}", e)))?;
         Ok(())
     }
 
     async fn exists(&self, path: &str) -> Result<bool> {
+        let loc = ItemLocation::from_path(path).ok_or_else(|| Error::Provider("Invalid path".into()))?;
         match self.client
-            .drive()
-            .item_by_path(path)
-            .get()
+            .get_item(loc)
             .await {
                 Ok(_) => Ok(true),
+                Err(e) if e.status_code() == Some(reqwest::StatusCode::NOT_FOUND) => Ok(false),
                 Err(_) => Ok(false),
             }
     }
 
     async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
-        let items = if let Some(p) = prefix {
-            self.client
-                .drive()
-                .item_by_path(p)
-                .list_children()
-                .await
+        let loc = if let Some(p) = prefix {
+            ItemLocation::from_path(p).ok_or_else(|| Error::Provider("Invalid path".into()))?
         } else {
-            self.client
-                .drive()
-                .root()
-                .list_children()
-                .await
-        }.map_err(|e| Error::Provider(format!("OneDrive list failed: {:?}", e)))?;
+            ItemLocation::root()
+        };
+
+        let items = self.client
+            .list_children(loc)
+            .await
+            .map_err(|e| Error::Provider(format!("OneDrive list failed: {:?}", e)))?;
 
         Ok(items.into_iter().map(Self::map_item).collect())
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
+        let loc = ItemLocation::from_path(path).ok_or_else(|| Error::Provider("Invalid path".into()))?;
         let item = self.client
-            .drive()
-            .item_by_path(path)
-            .get()
+            .get_item(loc)
             .await
             .map_err(|e| Error::Provider(format!("OneDrive stat failed: {:?}", e)))?;
 
         Ok(ObjectMetadata {
             path: path.to_string(),
             size_bytes: item.size.unwrap_or(0) as u64,
-            etag: item.e_tag.map(|t| t.as_str().to_string()),
-            last_modified: item.last_modified_date_time.and_then(|s| DateTime::parse_from_rfc3339(&s).ok().map(|dt| dt.with_timezone(&Utc))),
+            etag: item.e_tag.map(|t| t.0),
+            last_modified: item.last_modified_date_time.as_ref().and_then(|s| DateTime::parse_from_rfc3339(s).ok().map(|dt| dt.with_timezone(&Utc))),
             storage_class: if item.folder.is_some() { Some("folder".to_string()) } else { None },
             metadata: std::collections::HashMap::new(),
         })
@@ -164,12 +155,13 @@ impl StorageProvider for OneDriveProvider {
         _method: &str,
         _expires_in: u64,
     ) -> Result<String> {
-        let url = self.client
-            .drive()
-            .item_by_path(path)
-            .get_download_url()
-            .await
+        let loc = ItemLocation::from_path(path).ok_or_else(|| Error::Provider("Invalid path".into()))?;
+        let url = self.client.get_item_download_url(loc).await
             .map_err(|e| Error::Provider(format!("OneDrive presign failed: {:?}", e)))?;
         Ok(url)
+    }
+
+    fn as_multipart_sink(&self) -> Option<std::sync::Arc<dyn MultipartSink>> {
+        None
     }
 }
