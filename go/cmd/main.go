@@ -34,7 +34,7 @@ func main() {
 			upload()
 		},
 	}
-	uploadCmd.Flags().StringVarP(&provider, "provider", "p", "", "Storage provider (s3, azure, r2, gcs, digitalocean_spaces, wasabi, minio, backblaze_b2, local)")
+	uploadCmd.Flags().StringVarP(&provider, "provider", "p", "", "Storage provider (s3, azure, r2, gcs, digitalocean_spaces, wasabi, minio, backblaze_b2, local, google_drive, dropbox, onedrive)")
 	uploadCmd.Flags().StringVarP(&bucket, "bucket", "b", "", "Bucket name")
 	uploadCmd.Flags().StringVarP(&accessKey, "access-key", "", "", "Access key")
 	uploadCmd.Flags().StringVarP(&secretKey, "secret-key", "", "", "Secret key")
