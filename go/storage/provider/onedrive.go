@@ -8,7 +8,7 @@ import (
     "time"
 
     msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
-    "github.com/microsoftgraph/msgraph-sdk-go/models"
+    //"github.com/microsoftgraph/msgraph-sdk-go/models"
 	 drives "github.com/microsoftgraph/msgraph-sdk-go/drives"
     "github.com/microsoft/kiota-abstractions-go"
 )
