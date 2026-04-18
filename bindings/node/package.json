@@ -29,7 +29,8 @@
     "prepublishOnly": "napi build --release"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.0.0"
+    "@napi-rs/cli": "^3.0.0",
+    "@types/node": "^25.6.0"
   },
   "engines": {
     "node": ">= 16"
