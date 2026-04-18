@@ -24,6 +24,32 @@ public:
     explicit Error(const std::string& msg) : std::runtime_error(msg) {}
 };
 
+    /**
+     * @brief Opaque handle for errors.
+     */
+    using ErrorHandle = sf_error;
+
+    /**
+     * @brief Represents the available capabilities of the Storefront binary.
+     */
+    struct Capabilities {
+        uint64_t mask;
+        bool has_s3() const { return mask & SF_CAP_S3; }
+        bool has_gcs() const { return mask & SF_CAP_GCS; }
+        bool has_azure() const { return mask & SF_CAP_AZURE; }
+        bool has_local() const { return mask & SF_CAP_LOCAL; }
+        bool has_drive() const { return mask & SF_CAP_DRIVE; }
+        bool has_dropbox() const { return mask & SF_CAP_DROPBOX; }
+        bool has_onedrive() const { return mask & SF_CAP_ONEDRIVE; }
+    };
+
+    /**
+     * @brief Returns the capabilities of the current Storefront binary.
+     */
+    static Capabilities capabilities() {
+        return Capabilities{ sf_capabilities() };
+    }
+
 /**
  * @brief RAII wrapper for a Storefront client.
  */
