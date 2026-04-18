@@ -99,7 +99,7 @@ func (p *OneDriveProvider) Exists(ctx context.Context, path string) (bool, error
 }
 
 func (p *OneDriveProvider) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
-    var builder *drives.DriveItemItemsItemRequestBuilder
+    var builder *drives.DriveItemItemRequestBuilder
     var err error
     
     if prefix == "" || prefix == "/" {
