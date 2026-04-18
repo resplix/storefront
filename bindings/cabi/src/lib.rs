@@ -1,7 +1,7 @@
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
-use storefront_core::{Category, validate_user_id, normalize_category};
+use storefront_core::{Category, validate_user_id, normalize_category_name};
 use storefront_rs::config::{Config, Provider, GcsBackend};
 use storefront_rs::Client;
 use tokio::runtime::Runtime;
@@ -401,9 +401,23 @@ pub unsafe extern "C" fn sf_validate_user_id(user_id: *const c_char) -> i32 {
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn sf_normalize_category(category: *const c_char) -> *mut c_char {
-    let category = if category.is_null() { "" } else { CStr::from_ptr(category).to_str().unwrap_or("") };
-    let normalized = normalize_category(category);
-    let c_str = CString::new(normalized).unwrap_or_default();
-    c_str.into_raw()
+pub extern "C" fn sf_normalize_category(category: *const c_char) -> *mut c_char {
+    if category.is_null() {
+        return ptr::null_mut();
+    }
+    let c_str = unsafe { CStr::from_ptr(category) };
+    let category_str = match c_str.to_str() {
+        Ok(s) => s,
+        Err(_) => return ptr::null_mut(),
+    };
+
+    let normalized = match normalize_category_name(category_str) {
+        Ok(s) => s,
+        Err(_) => return ptr::null_mut(),
+    };
+
+    match CString::new(normalized) {
+        Ok(c_string) => c_string.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
 }
