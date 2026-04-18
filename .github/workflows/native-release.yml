@@ -50,7 +50,7 @@ jobs:
       - name: Build C ABI Library
         run: |
           cd bindings/cabi
-          cargo zigbuild --release --target ${{ matrix.target }}
+          cargo zigbuild --release --target ${{ matrix.target }} --all-features
 
       - name: Prepare Package
         run: |
