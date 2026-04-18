@@ -5,14 +5,22 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-/* Capability Bitmask Constants */
-#define SF_CAP_S3       (1ULL << 0)
-#define SF_CAP_GCS      (1ULL << 1)
-#define SF_CAP_AZURE    (1ULL << 2)
-#define SF_CAP_LOCAL    (1ULL << 3)
-#define SF_CAP_DRIVE    (1ULL << 4)
-#define SF_CAP_DROPBOX  (1ULL << 5)
-#define SF_CAP_ONEDRIVE (1ULL << 6)
+/**
+ * Bitmask for Storefront capabilities (Providers enabled in this build).
+ */
+#define SF_CAP_S3 (1 << 0)
+
+#define SF_CAP_GCS (1 << 1)
+
+#define SF_CAP_AZURE (1 << 2)
+
+#define SF_CAP_LOCAL (1 << 3)
+
+#define SF_CAP_DRIVE (1 << 4)
+
+#define SF_CAP_DROPBOX (1 << 5)
+
+#define SF_CAP_ONEDRIVE (1 << 6)
 
 /**
  * Opaque handle to a Storefront client.
@@ -26,16 +34,16 @@ struct SfError;
 
 const char *sf_error_message(const struct SfError *err);
 
+/**
+ * Returns a bitmask of capabilities/providers enabled in this binary.
+ */
+uint64_t sf_capabilities(void);
+
 void sf_error_free(struct SfError *err);
 
 void sf_bytes_free(uint8_t *ptr, uintptr_t len);
 
 void sf_string_free(char *ptr);
-
-/**
- * Returns a bitmask of capabilities/providers enabled in this binary.
- */
-uint64_t sf_capabilities(void);
 
 /**
  * Create a new Storefront client from a JSON configuration string.
