@@ -8,8 +8,8 @@ import (
     "time"
 
     msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
-    //"github.com/microsoftgraph/msgraph-sdk-go/models"
-	 drives "github.com/microsoftgraph/msgraph-sdk-go/drives"
+    "github.com/microsoftgraph/msgraph-sdk-go/models"
+	// drives "github.com/microsoftgraph/msgraph-sdk-go/drives"
     "github.com/microsoft/kiota-abstractions-go"
 )
 
@@ -99,36 +99,32 @@ func (p *OneDriveProvider) Exists(ctx context.Context, path string) (bool, error
 }
 
 func (p *OneDriveProvider) List(ctx context.Context, prefix string) ([]ObjectInfo, error) {
-    var builder *drives.DriveItemItemRequestBuilder
-    var err error
-    
-    if prefix == "" || prefix == "/" {
-        // For root, we need to use Root() and then request children
-        // The correct method is Children() but it's on the ItemRequestBuilder
-        rootItem, err := p.client.Drives().ByDriveId(p.driveID).Root().Get(ctx, nil)
-        if err != nil {
-            return nil, fmt.Errorf("failed to get root: %w", err)
-        }
-        builder = p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(*rootItem.GetId())
-    } else {
-        // Get the folder first to get its ID
-        item, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(prefix)).Get(ctx, nil)
-        if err != nil {
-            return nil, fmt.Errorf("failed to get folder: %w", err)
-        }
-        builder = p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(*item.GetId())
-    }
-    
-    // Now request children using the builder
-    // The Children() method returns a *drives.ItemItemsDriveItemItemChildrenRequestBuilder
-    children, err := builder.Children().Get(ctx, nil)
-    if err != nil {
-        return nil, fmt.Errorf("onedrive list failed: %w", err)
-    }
-    
-    if children == nil || children.GetValue() == nil {
-        return []ObjectInfo{}, nil
-    }
+	var children models.DriveItemCollectionResponseable
+	var err error
+
+	if prefix == "" || prefix == "/" {
+		// For root, we need to use Root() and then request children
+		rootItem, err := p.client.Drives().ByDriveId(p.driveID).Root().Get(ctx, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get root: %w", err)
+		}
+		children, err = p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(*rootItem.GetId()).Children().Get(ctx, nil)
+	} else {
+		// Get the folder first to get its ID
+		item, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(prefix)).Get(ctx, nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get folder: %w", err)
+		}
+		children, err = p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(*item.GetId()).Children().Get(ctx, nil)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("onedrive list failed: %w", err)
+	}
+
+	if children == nil || children.GetValue() == nil {
+		return []ObjectInfo{}, nil
+	}
     
     objects := make([]ObjectInfo, 0)
     for _, item := range children.GetValue() {
