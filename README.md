@@ -126,7 +126,7 @@ pip install storefront-py
 ```
 
 ### C++ / Zig / C
-The native C ABI and headers are located in `bindings/cabi`. We provide a modern C++20 header-only wrapper and an idiomatic Zig wrapper.
+The native C ABI and headers are located in `bindings/cabi`. We provide a modern C++20 header-only wrapper and an idiomatic Zig wrapper, enabling Storefront to run on everything from high-performance servers to resource-constrained embedded hardware.
 
 ---
 
@@ -419,6 +419,8 @@ Resplix's infrastructure spans multiple languages for good reasons:
 | Media Processing | Rust | Memory efficiency, FFmpeg bindings, streaming |
 | AI Inference | Rust | PyTorch integration, WASM compatibility |
 | API Gateway | Go | HTTP performance, middleware ecosystem |
+| **Embedded / IoT** | **Zig** | **Zero-dependency, manual memory control, tiny binary** |
+| **Legacy / Industrial** | **C++** | **High-performance integration, specialized hardware SDKs** |
 
 **Storefront ensures all these services speak the same storage language.**
 
