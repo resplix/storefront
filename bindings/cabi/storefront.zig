@@ -28,6 +28,35 @@ pub const Client = struct {
         return Client{ .handle = handle.? };
     }
 
+    /// Create a new Storefront client with explicit parameters.
+    pub fn initWithParams(
+        provider: [:0]const u8,
+        bucket: [:0]const u8,
+        credentials_json: ?[:0]const u8,
+        region: ?[:0]const u8,
+        endpoint: ?[:0]const u8,
+        gcs_backend: ?[:0]const u8,
+    ) !Client {
+        var err: ?*c.SfError = null;
+        const handle = c.sf_client_new_with_params(
+            provider.ptr,
+            bucket.ptr,
+            if (credentials_json) |p| p.ptr else null,
+            if (region) |p| p.ptr else null,
+            if (endpoint) |p| p.ptr else null,
+            if (gcs_backend) |p| p.ptr else null,
+            &err,
+        );
+        if (handle == null) {
+            if (err) |e| {
+                defer c.sf_error_free(e);
+                return StorefrontError.ProviderError;
+            }
+            return StorefrontError.Unknown;
+        }
+        return Client{ .handle = handle.? };
+    }
+
     /// Free the client and its internal runtime.
     pub fn deinit(self: *Client) void {
         c.sf_client_free(self.handle);
@@ -93,6 +122,21 @@ pub const Client = struct {
         return res > 0;
     }
 
+    /// Generate a presigned URL for temporary access.
+    pub fn presignUrl(self: *Client, path: [:0]const u8, method: [:0]const u8, expires_in_secs: u64) ![:0]u8 {
+        var err: ?*c.SfError = null;
+        const ptr = c.sf_client_presign_url(self.handle, path.ptr, method.ptr, expires_in_secs, &err);
+        if (ptr == null) {
+            if (err) |e| {
+                defer c.sf_error_free(e);
+                return StorefrontError.ProviderError;
+            }
+            return StorefrontError.Unknown;
+        }
+        const c_str = std::mem.span(ptr);
+        return @as([:0]u8, @ptrCast(ptr[0..c_str.len]));
+    }
+
     /// Generate a canonical storage path.
     pub fn generatePath(user_id: [:0]const u8, category: [:0]const u8, filename: ?[:0]const u8) ![:0]u8 {
         var err: ?*c.SfError = null;
@@ -117,3 +161,21 @@ pub const Client = struct {
         c.sf_string_free(@ptrCast(path.ptr));
     }
 };
+
+/// Validate a user ID. Returns true if valid.
+pub fn validateUserId(user_id: [:0]const u8) bool {
+    return c.sf_validate_user_id(user_id.ptr) != 0;
+}
+
+/// Normalize a category string.
+/// Caller must free the returned string via freeNormalizedCategory.
+pub fn normalizeCategory(category: [:0]const u8) ![:0]u8 {
+    const ptr = c.sf_normalize_category(category.ptr);
+    if (ptr == null) return StorefrontError.Unknown;
+    const c_str = std::mem.span(ptr);
+    return @as([:0]u8, @ptrCast(ptr[0..c_str.len]));
+}
+
+pub fn freeNormalizedCategory(category: [:0]u8) void {
+    c.sf_string_free(@ptrCast(category.ptr));
+}
