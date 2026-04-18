@@ -29,6 +29,18 @@ void sf_string_free(char *ptr);
 struct SfClient *sf_client_new(const char *config_json,
                                struct SfError **err_out);
 
+/**
+ * Create a new Storefront client with explicit parameters.
+ * This matches the logic used in high-level bindings (Python/Node).
+ */
+struct SfClient *sf_client_new_with_params(const char *provider,
+                                           const char *bucket,
+                                           const char *credentials_json,
+                                           const char *region,
+                                           const char *endpoint,
+                                           const char *gcs_backend,
+                                           struct SfError **err_out);
+
 void sf_client_free(struct SfClient *client);
 
 char *sf_generate_path(const char *user_id,
@@ -54,3 +66,13 @@ int32_t sf_client_delete(struct SfClient *client,
 int32_t sf_client_exists(struct SfClient *client,
                          const char *path,
                          struct SfError **err_out);
+
+char *sf_client_presign_url(struct SfClient *client,
+                            const char *path,
+                            const char *method,
+                            uint64_t expires_in_secs,
+                            struct SfError **err_out);
+
+int32_t sf_validate_user_id(const char *user_id);
+
+char *sf_normalize_category(const char *category);
