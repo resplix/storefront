@@ -32,6 +32,16 @@ build-node:
 
 build-bindings: build-cabi build-python build-node
 
+# Cross-compilation examples (requires cargo-zigbuild)
+build-cabi-linux:
+	cd bindings/cabi && cargo zigbuild --release --target x86_64-unknown-linux-gnu
+
+build-cabi-windows:
+	cd bindings/cabi && cargo zigbuild --release --target x86_64-pc-windows-msvc
+
+build-cabi-macos:
+	cd bindings/cabi && cargo zigbuild --release --target aarch64-apple-darwin
+
 generate-headers:
 	cd bindings/cabi && cbindgen --config cbindgen.toml --crate storefront-cabi --output storefront.h
 
