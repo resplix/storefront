@@ -1,8 +1,7 @@
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_void};
+use std::os::raw::c_char;
 use std::ptr;
-use std::sync::Arc;
-use storefront_core::{Category, CategoryParseError};
+use storefront_core::Category;
 use storefront_rs::config::Config;
 use storefront_rs::Client;
 use tokio::runtime::Runtime;
@@ -12,13 +11,13 @@ use tokio::runtime::Runtime;
 // ---------------------------------------------------------------------------
 
 /// Opaque handle to a Storefront client.
-pub struct sf_client {
+pub struct SfClient {
     inner: Client,
     runtime: Runtime,
 }
 
 /// Opaque handle to a Storefront error.
-pub struct sf_error {
+pub struct SfError {
     message: String,
 }
 
@@ -27,7 +26,7 @@ pub struct sf_error {
 // ---------------------------------------------------------------------------
 
 #[no_mangle]
-pub unsafe extern "C" fn sf_error_message(err: *const sf_error) -> *const c_char {
+pub unsafe extern "C" fn sf_error_message(err: *const SfError) -> *const c_char {
     if err.is_null() {
         return ptr::null();
     }
@@ -38,7 +37,7 @@ pub unsafe extern "C" fn sf_error_message(err: *const sf_error) -> *const c_char
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn sf_error_free(err: *mut sf_error) {
+pub unsafe extern "C" fn sf_error_free(err: *mut SfError) {
     if !err.is_null() {
         drop(Box::from_raw(err));
     }
@@ -70,8 +69,8 @@ pub unsafe extern "C" fn sf_string_free(ptr: *mut c_char) {
 #[no_mangle]
 pub unsafe extern "C" fn sf_client_new(
     config_json: *const c_char,
-    err_out: *mut *mut sf_error,
-) -> *mut sf_client {
+    err_out: *mut *mut SfError,
+) -> *mut SfClient {
     if config_json.is_null() {
         return ptr::null_mut();
     }
@@ -81,7 +80,7 @@ pub unsafe extern "C" fn sf_client_new(
         Ok(s) => s,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             return ptr::null_mut();
         }
@@ -91,7 +90,7 @@ pub unsafe extern "C" fn sf_client_new(
         Ok(c) => c,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             return ptr::null_mut();
         }
@@ -101,7 +100,7 @@ pub unsafe extern "C" fn sf_client_new(
         Ok(r) => r,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             return ptr::null_mut();
         }
@@ -111,17 +110,17 @@ pub unsafe extern "C" fn sf_client_new(
         Ok(c) => c,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             return ptr::null_mut();
         }
     };
 
-    Box::into_raw(Box::new(sf_client { inner: client, runtime }))
+    Box::into_raw(Box::new(SfClient { inner: client, runtime }))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn sf_client_free(client: *mut sf_client) {
+pub unsafe extern "C" fn sf_client_free(client: *mut SfClient) {
     if !client.is_null() {
         drop(Box::from_raw(client));
     }
@@ -136,7 +135,7 @@ pub unsafe extern "C" fn sf_generate_path(
     user_id: *const c_char,
     category: *const c_char,
     filename: *const c_char,
-    err_out: *mut *mut sf_error,
+    err_out: *mut *mut SfError,
 ) -> *mut c_char {
     let user_id = if user_id.is_null() { "" } else { CStr::from_ptr(user_id).to_str().unwrap_or("") };
     let category_str = if category.is_null() { "" } else { CStr::from_ptr(category).to_str().unwrap_or("") };
@@ -146,7 +145,7 @@ pub unsafe extern "C" fn sf_generate_path(
         Ok(c) => c,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             return ptr::null_mut();
         }
@@ -159,7 +158,7 @@ pub unsafe extern "C" fn sf_generate_path(
         }
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             ptr::null_mut()
         }
@@ -172,11 +171,11 @@ pub unsafe extern "C" fn sf_generate_path(
 
 #[no_mangle]
 pub unsafe extern "C" fn sf_client_upload(
-    client: *mut sf_client,
+    client: *mut SfClient,
     path: *const c_char,
     data: *const u8,
     len: usize,
-    err_out: *mut *mut sf_error,
+    err_out: *mut *mut SfError,
 ) -> i32 {
     let client = &mut *client;
     let path = CStr::from_ptr(path).to_str().unwrap_or("");
@@ -186,7 +185,7 @@ pub unsafe extern "C" fn sf_client_upload(
         Ok(_) => 0,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             -1
         }
@@ -195,10 +194,10 @@ pub unsafe extern "C" fn sf_client_upload(
 
 #[no_mangle]
 pub unsafe extern "C" fn sf_client_download(
-    client: *mut sf_client,
+    client: *mut SfClient,
     path: *const c_char,
     len_out: *mut usize,
-    err_out: *mut *mut sf_error,
+    err_out: *mut *mut SfError,
 ) -> *mut u8 {
     let client = &mut *client;
     let path = CStr::from_ptr(path).to_str().unwrap_or("");
@@ -215,7 +214,7 @@ pub unsafe extern "C" fn sf_client_download(
         }
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             ptr::null_mut()
         }
@@ -224,9 +223,9 @@ pub unsafe extern "C" fn sf_client_download(
 
 #[no_mangle]
 pub unsafe extern "C" fn sf_client_delete(
-    client: *mut sf_client,
+    client: *mut SfClient,
     path: *const c_char,
-    err_out: *mut *mut sf_error,
+    err_out: *mut *mut SfError,
 ) -> i32 {
     let client = &mut *client;
     let path = CStr::from_ptr(path).to_str().unwrap_or("");
@@ -235,7 +234,7 @@ pub unsafe extern "C" fn sf_client_delete(
         Ok(_) => 0,
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             -1
         }
@@ -244,9 +243,9 @@ pub unsafe extern "C" fn sf_client_delete(
 
 #[no_mangle]
 pub unsafe extern "C" fn sf_client_exists(
-    client: *mut sf_client,
+    client: *mut SfClient,
     path: *const c_char,
-    err_out: *mut *mut sf_error,
+    err_out: *mut *mut SfError,
 ) -> i32 {
     let client = &mut *client;
     let path = CStr::from_ptr(path).to_str().unwrap_or("");
@@ -255,7 +254,7 @@ pub unsafe extern "C" fn sf_client_exists(
         Ok(exists) => if exists { 1 } else { 0 },
         Err(e) => {
             if !err_out.is_null() {
-                *err_out = Box::into_raw(Box::new(sf_error { message: e.to_string() }));
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
             }
             -1
         }
