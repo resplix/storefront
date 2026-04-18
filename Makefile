@@ -1,17 +1,17 @@
-.PHONY: help build test clean test-rs test-go fmt lint
-
+.PHONY: help build test clean test-rs test-go fmt lint build-go build-rs build-cabi build-python build-node build-bindings generate-headers
+ 
 help:
 	@echo "Storefront - Polyglot Storage Abstraction"
 	@echo ""
 	@echo "Available targets:"
-	@echo "  make build         - Build both Go and Rust"
-	@echo "  make test          - Run all tests (Go + Rust)"
-	@echo "  make test-go       - Run Go tests only"
-	@echo "  make test-rs       - Run Rust tests only"
-	@echo "  make fmt           - Format both Go and Rust"
-	@echo "  make lint          - Lint both Go and Rust"
-	@echo "  make clean         - Clean build artifacts"
-	@echo "  make docs          - Generate documentation"
+	@echo "  make build          - Build both Go and Rust"
+	@echo "  make build-bindings - Build Python, Node.js, and C ABI bindings"
+	@echo "  make test           - Run all tests (Go + Rust)"
+	@echo "  make generate-headers - Generate C headers via cbindgen"
+	@echo "  make fmt            - Format both Go and Rust"
+	@echo "  make lint           - Lint both Go and Rust"
+	@echo "  make clean          - Clean build artifacts"
+	@echo "  make docs           - Generate documentation"
 
 build: build-go build-rs
 
@@ -20,6 +20,20 @@ build-go:
 
 build-rs:
 	cd rust && cargo build
+
+build-cabi:
+	cd bindings/cabi && cargo build --release
+
+build-python:
+	cd bindings/python && maturin build --release
+
+build-node:
+	cd bindings/node && npm run build
+
+build-bindings: build-cabi build-python build-node
+
+generate-headers:
+	cd bindings/cabi && cbindgen --config cbindgen.toml --crate storefront-cabi --output storefront.h
 
 test: test-go test-rs
 
@@ -54,6 +68,9 @@ lint-rs:
 clean:
 	cd go && go clean
 	cd rust && cargo clean
+	cd bindings/cabi && cargo clean
+	cd bindings/python && cargo clean
+	cd bindings/node && cargo clean
 
 docs:
 	@echo "Generating Rust documentation..."
@@ -65,5 +82,3 @@ coverage-go:
 
 coverage-rs:
 	cd rust && cargo tarpaulin --out Html
-
-.PHONY: help build test clean test-rs test-go fmt lint build-go build-rs test-go test-rs
