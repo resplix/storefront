@@ -1,10 +1,11 @@
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
-use storefront_core::Category;
-use storefront_rs::config::Config;
+use storefront_core::{Category, validate_user_id, normalize_category};
+use storefront_rs::config::{Config, Provider, GcsBackend};
 use storefront_rs::Client;
 use tokio::runtime::Runtime;
+use serde_json::json;
 
 // ---------------------------------------------------------------------------
 // Opaque Types
@@ -117,6 +118,108 @@ pub unsafe extern "C" fn sf_client_new(
     };
 
     Box::into_raw(Box::new(SfClient { inner: client, runtime }))
+}
+
+/// Create a new Storefront client with explicit parameters.
+/// This matches the logic used in high-level bindings (Python/Node).
+#[no_mangle]
+pub unsafe extern "C" fn sf_client_new_with_params(
+    provider: *const c_char,
+    bucket: *const c_char,
+    credentials_json: *const c_char,
+    region: *const c_char,
+    endpoint: *const c_char,
+    gcs_backend: *const c_char,
+    err_out: *mut *mut SfError,
+) -> *mut SfClient {
+    let provider_str = if provider.is_null() { "" } else { CStr::from_ptr(provider).to_str().unwrap_or("") };
+    let bucket_str = if bucket.is_null() { "" } else { CStr::from_ptr(bucket).to_str().unwrap_or("") };
+    
+    let provider_enum = match parse_provider(provider_str) {
+        Ok(p) => p,
+        Err(m) => {
+            if !err_out.is_null() {
+                *err_out = Box::into_raw(Box::new(SfError { message: m }));
+            }
+            return ptr::null_mut();
+        }
+    };
+
+    let mut config = Config::new(provider_enum, bucket_str);
+
+    if !credentials_json.is_null() {
+        let creds_str = CStr::from_ptr(credentials_json).to_str().unwrap_or("{}");
+        if let Ok(creds) = serde_json::from_str(creds_str) {
+            config = config.with_credentials(creds);
+        }
+    }
+
+    if !region.is_null() {
+        if let Ok(r) = CStr::from_ptr(region).to_str() {
+            config = config.with_region(r);
+        }
+    }
+
+    if !endpoint.is_null() {
+        if let Ok(ep) = CStr::from_ptr(endpoint).to_str() {
+            config = config.with_endpoint(ep);
+        }
+    }
+
+    if !gcs_backend.is_null() {
+        let gb_str = CStr::from_ptr(gcs_backend).to_str().unwrap_or("");
+        if let Ok(gb) = parse_gcs_backend(gb_str) {
+            config = config.with_gcs_backend(gb);
+        }
+    }
+
+    let runtime = match Runtime::new() {
+        Ok(r) => r,
+        Err(e) => {
+            if !err_out.is_null() {
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
+            }
+            return ptr::null_mut();
+        }
+    };
+
+    let client = match runtime.block_on(Client::new(config)) {
+        Ok(c) => c,
+        Err(e) => {
+            if !err_out.is_null() {
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
+            }
+            return ptr::null_mut();
+        }
+    };
+
+    Box::into_raw(Box::new(SfClient { inner: client, runtime }))
+}
+
+fn parse_provider(s: &str) -> Result<Provider, String> {
+    match s.to_ascii_lowercase().as_str() {
+        "s3" => Ok(Provider::S3),
+        "r2" => Ok(Provider::R2),
+        "gcs" => Ok(Provider::GCS),
+        "azure" => Ok(Provider::Azure),
+        "digitalocean" | "digitalocean_spaces" | "do" | "spaces" => Ok(Provider::DigitalOceanSpaces),
+        "wasabi" => Ok(Provider::Wasabi),
+        "minio" => Ok(Provider::Minio),
+        "b2" | "backblaze_b2" => Ok(Provider::BackblazeB2),
+        "local" => Ok(Provider::Local),
+        "google_drive" | "gdrive" | "drive" => Ok(Provider::GoogleDrive),
+        "dropbox" => Ok(Provider::Dropbox),
+        "onedrive" | "one_drive" => Ok(Provider::OneDrive),
+        other => Err(format!("unknown provider '{}'", other)),
+    }
+}
+
+fn parse_gcs_backend(s: &str) -> Result<GcsBackend, String> {
+    match s.to_ascii_lowercase().as_str() {
+        "s3" => Ok(GcsBackend::S3),
+        "google_native" | "native" => Ok(GcsBackend::GoogleNative),
+        other => Err(format!("unknown gcs_backend '{}'", other)),
+    }
 }
 
 #[no_mangle]
@@ -259,4 +362,48 @@ pub unsafe extern "C" fn sf_client_exists(
             -1
         }
     }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sf_client_presign_url(
+    client: *mut SfClient,
+    path: *const c_char,
+    method: *const c_char,
+    expires_in_secs: u64,
+    err_out: *mut *mut SfError,
+) -> *mut c_char {
+    let client = &mut *client;
+    let path = CStr::from_ptr(path).to_str().unwrap_or("");
+    let method = CStr::from_ptr(method).to_str().unwrap_or("GET");
+
+    match client.runtime.block_on(client.inner.presign_url(path, method, expires_in_secs)) {
+        Ok(presigned) => {
+            let c_url = CString::new(presigned.url).unwrap_or_default();
+            c_url.into_raw()
+        }
+        Err(e) => {
+            if !err_out.is_null() {
+                *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() }));
+            }
+            ptr::null_mut()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Core Helpers
+// ---------------------------------------------------------------------------
+
+#[no_mangle]
+pub unsafe extern "C" fn sf_validate_user_id(user_id: *const c_char) -> i32 {
+    let user_id = if user_id.is_null() { "" } else { CStr::from_ptr(user_id).to_str().unwrap_or("") };
+    if validate_user_id(user_id).is_ok() { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn sf_normalize_category(category: *const c_char) -> *mut c_char {
+    let category = if category.is_null() { "" } else { CStr::from_ptr(category).to_str().unwrap_or("") };
+    let normalized = normalize_category(category);
+    let c_str = CString::new(normalized).unwrap_or_default();
+    c_str.into_raw()
 }
