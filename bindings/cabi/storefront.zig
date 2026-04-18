@@ -11,6 +11,17 @@ pub const StorefrontError = error{
     Unknown,
 };
 
+pub const Capabilities = struct {
+    mask: u64,
+    pub fn hasS3(self: Capabilities) bool { return self.mask & c.SF_CAP_S3 != 0; }
+    pub fn hasGcs(self: Capabilities) bool { return self.mask & c.SF_CAP_GCS != 0; }
+    pub fn hasAzure(self: Capabilities) bool { return self.mask & c.SF_CAP_AZURE != 0; }
+    pub fn hasLocal(self: Capabilities) bool { return self.mask & c.SF_CAP_LOCAL != 0; }
+    pub fn hasDrive(self: Capabilities) bool { return self.mask & c.SF_CAP_DRIVE != 0; }
+    pub fn hasDropbox(self: Capabilities) bool { return self.mask & c.SF_CAP_DROPBOX != 0; }
+    pub fn hasOnedrive(self: Capabilities) bool { return self.mask & c.SF_CAP_ONEDRIVE != 0; }
+};
+
 pub const Client = struct {
     handle: *c.SfClient,
 
@@ -159,6 +170,11 @@ pub const Client = struct {
     
     pub fn freePath(path: [:0]u8) void {
         c.sf_string_free(@ptrCast(path.ptr));
+    }
+
+    /// Retrieve the capabilities of the current Storefront binary.
+    pub fn getCapabilities() Capabilities {
+        return Capabilities{ .mask = c.sf_capabilities() };
     }
 };
 
