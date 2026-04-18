@@ -5,13 +5,23 @@ documentation = true
 line_length = 80
 
 [export]
-include = ["sf_client", "sf_error"]
+include = [
+    "sf_client", 
+    "sf_error", 
+    "SF_CAP_S3", 
+    "SF_CAP_GCS", 
+    "SF_CAP_AZURE", 
+    "SF_CAP_LOCAL", 
+    "SF_CAP_DRIVE", 
+    "SF_CAP_DROPBOX", 
+    "SF_CAP_ONEDRIVE"
+]
 
 [parse]
 parse_deps = false
 
 # This tells cbindgen to respect #[cfg] attributes
 [defines]
-"feature = \"drive\"" = "SF_FEATURE_DRIVE"
-"feature = \"dropbox\"" = "SF_FEATURE_DROPBOX"
-"feature = \"onedrive\"" = "SF_FEATURE_ONEDRIVE"
+"feature = \"drive\"" = "SF_HAS_DRIVE"
+"feature = \"dropbox\"" = "SF_HAS_DROPBOX"
+"feature = \"onedrive\"" = "SF_HAS_ONEDRIVE"
