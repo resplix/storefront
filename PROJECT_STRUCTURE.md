@@ -68,13 +68,66 @@ storefront/
 │   │
 │   ├── examples/                # Usage examples
 │   │   ├── basic_usage.rs       # Basic path generation
-│   │   └── multi_provider.rs    # Multi-provider setup
-│   │
-│   └── tests/                   # Integration tests
-│       ├── path_tests.rs        # Path system tests
-│       └── integration_test.rs  # Client integration tests
+# Project Structure Summary
+
+## Directory Tree
+
+```
+storefront/
+├── README.md                    # Main project documentation
+├── Makefile                     # Build and test automation
+├── .gitignore                   # Git ignore rules
+├── DEVELOPMENT.md               # Development guide
+├── CONTRIBUTING.md              # Contribution guidelines
 │
-└── target/                      # Rust build output (git ignored)
+├── config/
+│   ├── example.yaml             # Example configuration (all providers)
+│   ├── dev.yaml                 # Development configuration (local)
+│   └── prod.yaml                # Production configuration template
+│
+├── spec/
+│   └── PATH_SCHEMA.md           # Canonical path schema specification
+│
+├── go/                          # Go implementation
+│   ├── go.mod                   # Go module definition
+│   ├── go.sum                   # Go dependencies lock
+│   │
+│   ├── storage/                 # Core storage package
+│   │   ├── client.go            # Main client interface
+│   │   ├── config.go            # Configuration types
+│   │   ├── path.go              # Path generation & PathResolver
+│   │   ├── presign.go           # Presigned URL handling
+│   │   ├── errors.go            # Custom error types
+│   │   │
+│   │   └── provider/            # Provider implementations
+│   │       ├── provider.go      # Provider interface
+│   │       ├── r2.go            # Cloudflare R2
+│   │       ├── gcs.go           # Google Cloud Storage
+│   │       ├── s3.go            # Amazon S3
+│   │       └── local.go         # Local filesystem (dev/test)
+│   │
+│   ├── examples/                # Usage examples
+│   │   ├── basic_usage.go       # Basic path generation
+│   │   └── multi_provider.go    # Multi-provider setup
+│   │
+│   └── tests/                   # Test files
+│       ├── path_test.go         # Path generation tests
+│       └── client_test.go       # Client tests
+│
+├── rust/                        # Rust implementation
+│   ├── storefront-core/         # Shared schema/path logic
+│   └── storefront-rs/           # Main provider/lifecycle logic
+│
+├── bindings/                    # Cross-language bindings
+│   ├── cabi/                    # Universal C ABI (Foundation)
+│   │   ├── src/lib.rs           # C ABI implementation (Rust)
+│   │   ├── storefront.h         # Generated C header
+│   │   ├── storefront.hpp       # C++20 header-only wrapper
+│   │   └── storefront.zig       # Zig wrapper
+│   ├── node/                    # Node.js native binding (napi-rs)
+│   └── python/                  # Python native binding (PyO3)
+│
+└── target/                      # Build output (git ignored)
 ```
 
 Note: the Rust side has since been split into `rust/storefront-core/` and `rust/storefront-rs/`. The tree above shows the original layout, but the current active Rust crate for providers and lifecycle work is `rust/storefront-rs/`.
@@ -129,6 +182,17 @@ Note: the Rust side has since been split into `rust/storefront-core/` and `rust/
 | `rust/storefront-rs/src/pipeline/mod.rs` | Optional multicloud broadcast + multipart sink primitives |
 | `rust/storefront-rs/src/provider/mod.rs` | StorageProvider async trait plus lifecycle inventory surface |
 | `rust/storefront-rs/src/provider/{r2,gcs,gcs_native,azure,s3,spaces,wasabi,minio,b2,local}.rs` | Provider implementations, native backends, and S3-compatible presets |
+
+### Native Bindings (`bindings/`)
+
+| File | Purpose |
+|------|---------|
+| `bindings/cabi/src/lib.rs` | C ABI implementation (matches high-level bindings) |
+| `bindings/cabi/storefront.h` | Generated C header for native integration |
+| `bindings/cabi/storefront.hpp` | Modern C++20 RAII wrapper |
+| `bindings/cabi/storefront.zig` | Idiomatic Zig wrapper |
+| `bindings/node/` | Node.js N-API binding package |
+| `bindings/python/` | Python PyO3/Maturin package |
 
 ### Tests
 
@@ -215,6 +279,17 @@ type Provider interface {
 type PathResolver interface {
     Resolve(userID, category, filename) (string, error)
 }
+
+### C ABI
+
+```c
+// Storefront C Client
+SfClient* sf_client_new(const char* config_json, SfError** err);
+SfClient* sf_client_new_with_params(const char* provider, const char* bucket, ...);
+int sf_client_upload(SfClient* client, const char* path, const uint8_t* data, size_t len, SfError** err);
+uint8_t* sf_client_download(SfClient* client, const char* path, size_t* len, SfError** err);
+char* sf_client_presign_url(SfClient* client, const char* path, const char* method, uint64_t expires, SfError** err);
+```
 ```
 
 ## Path Schema
@@ -241,6 +316,10 @@ cd go && go build ./... && go test ./...
 
 # Rust only
 cd rust && cargo build && cargo test
+
+# Bindings
+make generate-headers
+make build-bindings
 ```
 
 ## Next Steps
