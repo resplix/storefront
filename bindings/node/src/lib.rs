@@ -165,9 +165,12 @@ impl StorefrontClient {
             "digitalocean" | "digitalocean_spaces" | "do" => storefront_rs::config::Provider::DigitalOcean,
             "azure" => storefront_rs::config::Provider::Azure,
             "local" => storefront_rs::config::Provider::Local,
+            "google_drive" | "gdrive" | "drive" => storefront_rs::config::Provider::GoogleDrive,
+            "dropbox" => storefront_rs::config::Provider::Dropbox,
+            "onedrive" | "one_drive" => storefront_rs::config::Provider::OneDrive,
             other => {
                 return Err(Error::from_reason(format!(
-                    "unknown provider '{}': expected s3, r2, gcs, google_native, minio, wasabi, b2, digitalocean, azure, or local",
+                    "unknown provider '{}': expected s3, r2, gcs, google_native, minio, wasabi, b2, digitalocean, azure, local, google_drive, dropbox, or onedrive",
                     other
                 )));
             }
