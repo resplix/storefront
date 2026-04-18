@@ -128,6 +128,8 @@ pip install storefront-py
 ### C++ / Zig / C
 The native C ABI and headers are located in `bindings/cabi`. We provide a modern C++20 header-only wrapper and an idiomatic Zig wrapper, enabling Storefront to run on everything from high-performance servers to resource-constrained embedded hardware.
 
+For instructions on compiling the native libraries for different operating systems, see the [Cross-Compilation Guide](docs/CROSS_COMPILATION.md).
+
 ---
 
 ## Quick Start
