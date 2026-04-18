@@ -7,12 +7,14 @@
 ![Rust](https://img.shields.io/badge/rust-%23CE422B.svg?style=flat&logo=rust&logoColor=white)
 ![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=flat&logo=node.js&logoColor=white)
 ![Python](https://img.shields.io/badge/python-3670A0?style=flat&logo=python&logoColor=ffdd54)
+![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=flat&logo=c%2B%2B&logoColor=white)
+![Zig](https://img.shields.io/badge/zig-%23EC915C.svg?style=flat&logo=zig&logoColor=white)
 
 ---
 
 ## The Problem
 
-When building polyglot infrastructure (Go + Rust services), storage logic becomes fragmented:
+When building polyglot infrastructure (Go + Rust + C++ services), storage logic becomes fragmented:
 
 - Path generation logic duplicated and diverging between languages
 - Provider-specific code tightly coupled to business logic
@@ -24,7 +26,7 @@ When building polyglot infrastructure (Go + Rust services), storage logic become
 
 ## The Solution
 
-**Storefront** is a language-agnostic storage specification implemented in **Go, Rust, Node.js, and Python**, with identical path semantics. A single interface abstracts multiple cloud providers while enforcing a deterministic directory tree.
+**Storefront** is a language-agnostic storage specification implemented in **Go, Rust, Node.js, Python, C++, and Zig**, with identical path semantics. A single interface abstracts multiple cloud providers while enforcing a deterministic directory tree.
 
 Use it once, swap the provider forever.
 
@@ -35,7 +37,7 @@ Use it once, swap the provider forever.
 ```
 ┌──────────────────────────────────────────────────────┐
 │            Application Code (Business Logic)         │
-│             (Go / Rust / JS / Python)                │
+│             (Go / Rust / C++ / JS / Python / Zig)    │
 └────────────────────┬─────────────────────────────────┘
                      │
         ┌────────────▼────────────┐
@@ -68,7 +70,7 @@ bucket/
 ```
 
 This ensures:
-- **Deterministic paths:** Both Go and Rust services compute identical paths given identical inputs
+- **Deterministic paths:** Both Go, Rust, and native bindings compute identical paths given identical inputs
 - **Lifecycle management:** Archive policies work at the prefix level (`bucket/{user_id}/uploads/2024-*`)
 - **Multi-tenancy:** User data naturally isolated by design
 - **Auditability:** Every file path tells its story (user, category, date, UUID)
@@ -80,7 +82,7 @@ This ensures:
 Lifecycle is intentionally boring in the current Rust implementation: your app decides what is stale, and Storefront provides the storage-side utility methods to inspect, transition, delete, and restore objects.
 
 - ✅ **Multi-Provider:** Azure Blob, AWS S3, R2, GCS, DigitalOcean Spaces, Wasabi, MinIO, Backblaze B2, Google Drive, Dropbox, OneDrive
-- ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js, and Python
+- ✅ **Language-Agnostic:** Identical behavior across Go, Rust, Node.js, Python, C++, and Zig
 - ✅ **Modernized Consumer Support:** Drive (API v7), Dropbox, and OneDrive now first-class citizens in the storage layer
 
 - ✅ **Presigned URLs:** Generate time-limited download/upload URLs natively
@@ -123,7 +125,8 @@ npm install @Resplix/storefront-node
 pip install storefront-py
 ```
 
-Config templates live in [config/example.yaml](config/example.yaml), [config/dev.yaml](config/dev.yaml), and [config/prod.yaml](config/prod.yaml). They now include preset notes for `azure`, `digitalocean_spaces`, `wasabi`, `minio`, and `backblaze_b2`.
+### C++ / Zig / C
+The native C ABI and headers are located in `bindings/cabi`. We provide a modern C++20 header-only wrapper and an idiomatic Zig wrapper.
 
 ---
 
