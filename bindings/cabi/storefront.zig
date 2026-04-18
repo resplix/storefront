@@ -133,7 +133,7 @@ pub const Client = struct {
             }
             return StorefrontError.Unknown;
         }
-        const c_str = std::mem.span(ptr);
+        const c_str = std.mem.span(ptr);
         return @as([:0]u8, @ptrCast(ptr[0..c_str.len]));
     }
 
@@ -151,7 +151,7 @@ pub const Client = struct {
             return StorefrontError.Unknown;
         }
         
-        const c_str = std::mem.span(ptr);
+        const c_str = std.mem.span(ptr);
         // We reuse the CString memory but Zig span makes it a slice.
         // The user must free it via c.sf_string_free.
         return @as([:0]u8, @ptrCast(ptr[0..c_str.len]));
@@ -172,10 +172,23 @@ pub fn validateUserId(user_id: [:0]const u8) bool {
 pub fn normalizeCategory(category: [:0]const u8) ![:0]u8 {
     const ptr = c.sf_normalize_category(category.ptr);
     if (ptr == null) return StorefrontError.Unknown;
-    const c_str = std::mem.span(ptr);
+    const c_str = std.mem.span(ptr);
     return @as([:0]u8, @ptrCast(ptr[0..c_str.len]));
 }
 
 pub fn freeNormalizedCategory(category: [:0]u8) void {
     c.sf_string_free(@ptrCast(category.ptr));
+}
+
+test "Storefront basic FFI" {
+    // Test Category Normalization
+    const normalized = try normalizeCategory("USER-avatars");
+    defer freeNormalizedCategory(normalized);
+    try std.testing.expectEqualStrings("user-avatars", normalized);
+
+    // Test Path Generation
+    const path = try Client.generatePath("user-123", "avatars", "test.jpg");
+    defer Client.freePath(path);
+    // Format is {user_id}/{category}/{yyyy-mm}/{uuid}.{ext}
+    try std.testing.expect(std.mem.startsWith(u8, path, "user-123/avatars/"));
 }
