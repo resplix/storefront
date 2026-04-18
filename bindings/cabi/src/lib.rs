@@ -11,6 +11,21 @@ use serde_json::json;
 // Opaque Types
 // ---------------------------------------------------------------------------
 
+/// Bitmask for Storefront capabilities (Providers enabled in this build).
+pub const SF_CAP_S3: u64 = 1 << 0;
+pub const SF_CAP_GCS: u64 = 1 << 1;
+pub const SF_CAP_AZURE: u64 = 1 << 2;
+pub const SF_CAP_LOCAL: u64 = 1 << 3;
+
+#[cfg(feature = "drive")]
+pub const SF_CAP_DRIVE: u64 = 1 << 4;
+
+#[cfg(feature = "dropbox")]
+pub const SF_CAP_DROPBOX: u64 = 1 << 5;
+
+#[cfg(feature = "onedrive")]
+pub const SF_CAP_ONEDRIVE: u64 = 1 << 6;
+
 /// Opaque handle to a Storefront client.
 pub struct SfClient {
     inner: Client,
@@ -35,6 +50,29 @@ pub unsafe extern "C" fn sf_error_message(err: *const SfError) -> *const c_char 
     // Note: This returns a pointer to internal string memory.
     // The caller must not free it and it remains valid until sf_error_free is called.
     err.message.as_ptr() as *const c_char
+}
+
+/// Returns a bitmask of capabilities/providers enabled in this binary.
+#[no_mangle]
+pub extern "C" fn sf_capabilities() -> u64 {
+    let mut caps = SF_CAP_S3 | SF_CAP_GCS | SF_CAP_AZURE | SF_CAP_LOCAL;
+
+    #[cfg(feature = "drive")]
+    {
+        caps |= SF_CAP_DRIVE;
+    }
+
+    #[cfg(feature = "dropbox")]
+    {
+        caps |= SF_CAP_DROPBOX;
+    }
+
+    #[cfg(feature = "onedrive")]
+    {
+        caps |= SF_CAP_ONEDRIVE;
+    }
+
+    caps
 }
 
 #[no_mangle]
