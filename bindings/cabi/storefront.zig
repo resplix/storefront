@@ -12,11 +12,11 @@ pub const StorefrontError = error{
 };
 
 pub const Client = struct {
-    handle: *c.sf_client,
+    handle: *c.SfClient,
 
     /// Create a new Storefront client from a JSON configuration string.
     pub fn init(config_json: [:0]const u8) !Client {
-        var err: ?*c.sf_error = null;
+        var err: ?*c.SfError = null;
         const handle = c.sf_client_new(config_json.ptr, &err);
         if (handle == null) {
             if (err) |e| {
@@ -35,7 +35,7 @@ pub const Client = struct {
 
     /// Upload data to the specified storage path.
     pub fn upload(self: *Client, path: [:0]const u8, data: []const u8) !void {
-        var err: ?*c.sf_error = null;
+        var err: ?*c.SfError = null;
         const res = c.sf_client_upload(self.handle, path.ptr, data.ptr, data.len, &err);
         if (res != 0) {
             if (err) |e| {
@@ -49,7 +49,7 @@ pub const Client = struct {
     /// Download data from the specified storage path into a new buffer.
     /// Caller owns the returned slice.
     pub fn download(self: *Client, allocator: std.mem.Allocator, path: [:0]const u8) ![]u8 {
-        var err: ?*c.sf_error = null;
+        var err: ?*c.SfError = null;
         var len: usize = 0;
         const ptr = c.sf_client_download(self.handle, path.ptr, &len, &err);
         if (ptr == null) {
@@ -68,7 +68,7 @@ pub const Client = struct {
 
     /// Delete an object from storage.
     pub fn delete(self: *Client, path: [:0]const u8) !void {
-        var err: ?*c.sf_error = null;
+        var err: ?*c.SfError = null;
         const res = c.sf_client_delete(self.handle, path.ptr, &err);
         if (res != 0) {
             if (err) |e| {
@@ -81,7 +81,7 @@ pub const Client = struct {
 
     /// Check if an object exists.
     pub fn exists(self: *Client, path: [:0]const u8) !bool {
-        var err: ?*c.sf_error = null;
+        var err: ?*c.SfError = null;
         const res = c.sf_client_exists(self.handle, path.ptr, &err);
         if (res < 0) {
             if (err) |e| {
@@ -95,7 +95,7 @@ pub const Client = struct {
 
     /// Generate a canonical storage path.
     pub fn generatePath(user_id: [:0]const u8, category: [:0]const u8, filename: ?[:0]const u8) ![:0]u8 {
-        var err: ?*c.sf_error = null;
+        var err: ?*c.SfError = null;
         const fname_ptr = if (filename) |f| f.ptr else null;
         const ptr = c.sf_generate_path(user_id.ptr, category.ptr, fname_ptr, &err);
         
