@@ -55,6 +55,63 @@ go/
 │   └── client_test.go      # Client tests
 ├── go.mod
 └── go.sum
+# Development Guide
+
+## Project Structure
+
+### Rust (`rust/`)
+
+```
+rust/
+├── src/
+│   ├── lib.rs              # Library root with module declarations
+│   ├── client.rs           # Main Client interface
+│   ├── config.rs           # Configuration types
+│   ├── error.rs            # Error types and Result
+│   ├── presign.rs          # Presigned URL handling
+│   ├── path/
+│   │   ├── mod.rs          # Path module root
+│   │   └── resolver.rs     # PathResolver trait & implementations
+│   └── provider/
+│       ├── mod.rs          # Provider trait
+│       ├── r2.rs           # Cloudflare R2 implementation
+│       ├── gcs.rs          # Google Cloud Storage
+│       ├── s3.rs           # Amazon S3
+│       └── local.rs        # Local filesystem (dev/test)
+├── examples/
+│   ├── basic_usage.rs      # Basic path generation example
+│   └── multi_provider.rs   # Multi-provider setup
+├── tests/
+│   ├── path_tests.rs       # Path system tests
+│   └── integration_test.rs # Integration tests
+├── Cargo.toml
+└── Cargo.lock
+```
+
+### Go (`go/`)
+
+```
+go/
+├── storage/
+│   ├── client.go           # Main Client interface
+│   ├── config.go           # Configuration types
+│   ├── path.go             # Path generation & resolver
+│   ├── presign.go          # Presigned URL handling
+│   ├── errors.go           # Error types
+│   └── provider/
+│       ├── provider.go     # Provider interface
+│       ├── r2.go           # Cloudflare R2 implementation
+│       ├── gcs.go          # Google Cloud Storage
+│       ├── s3.go           # Amazon S3
+│       └── local.go        # Local filesystem (dev/test)
+├── examples/
+│   ├── basic_usage.go      # Basic path generation example
+│   └── multi_provider.go   # Multi-provider setup
+├── tests/
+│   ├── path_test.go        # Path system tests
+│   └── client_test.go      # Client tests
+├── go.mod
+└── go.sum
 ```
 
 ## Setup
@@ -63,7 +120,11 @@ go/
 
 - **Go:** 1.26+
 - **Rust:** 1.75+ (via rustup)
+- **C++:** C++20 compatible compiler (e.g., g++ 15+)
+- **Zig:** 0.12.0+
 - **Make:** For running tasks
+- **cbindgen:** For generating C headers
+
 
 ### Initial Setup
 
@@ -95,6 +156,12 @@ make test-rs
 
 # Rust (integration tests)
 make test-integration
+
+# C ABI / C++ / Zig
+make generate-headers
+make build-cabi
+zig test bindings/cabi/storefront.zig
+
 
 # With coverage
 make coverage-go
@@ -137,6 +204,9 @@ cd rust && cargo build
 
 # Rust release
 cd rust && cargo build --release
+
+# C ABI release
+make build-cabi
 ```
 
 ## Key Interfaces
@@ -177,9 +247,42 @@ The provider expects an access token passed as a `String` in the credentials JSO
 }
 ```
 
+### Native Bindings (`bindings/`)
+
+```
+bindings/
+├── cabi/
+│   ├── src/lib.rs          # C ABI implementation (Rust)
+│   ├── storefront.h        # Generated C header
+│   ├── storefront.hpp      # C++20 header-only wrapper
+│   └── storefront.zig      # Idiomatic Zig wrapper
+├── node/                   # Node.js native binding
+└── python/                 # Python native binding
+```
+
 **Metadata Consistency:**
 
 Drive v7 integration standardizes the metadata surface. The `stat()` method extracts the `size` property from the Drive API and maps it to the unified `size_bytes` field in `ObjectMetadata`.
+
+### C++ / Zig (via CABI)
+
+Native bindings use a thin C ABI layer defined in `bindings/cabi`. 
+
+**C++ Usage:**
+Include `storefront.hpp` in your project. It requires C++20.
+```cpp
+#include "storefront.hpp"
+auto client = storefront::Client("s3", "my-bucket", creds_json);
+client.upload("path/to/file", data_span);
+```
+
+**Zig Usage:**
+Import `storefront.zig`.
+```zig
+const sf = @import("storefront.zig");
+var client = try sf.Client.initWithParams("s3", "my-bucket", null, null, null, null);
+defer client.deinit();
+```
 
 
 ## Adding a New Provider
