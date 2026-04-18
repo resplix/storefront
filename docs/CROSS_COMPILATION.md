@@ -14,10 +14,17 @@ Compiling Rust to a different OS is easy (`cargo build --target ...`), but **lin
 2.  **Zig**: Version `0.15.2` (verified). Install via `brew install zig` or from [ziglang.org](https://ziglang.org/download/).
 3.  **cargo-zigbuild**:
     ```bash
-    cargo install cargo-zigbuild
-    ```
+```bash
+cargo install cargo-zigbuild
+```
 
-## Toolchain Setup
+## Automated CI/CD (Recommended)
+
+We maintain a GitHub Actions pipeline that automatically builds and packages these binaries for every release tag (`v*`). 
+
+**For most users**, we recommend downloading the pre-compiled artifacts from the [GitHub Releases](https://github.com/Resplix/storefront/releases) page. Each release contains a `storefront-native-<os>-<arch>` package with all necessary headers and libraries.
+
+## Manual Toolchain Setup
 
 Add the Rust targets you wish to build for:
 
