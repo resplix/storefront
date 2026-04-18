@@ -23,3 +23,6 @@ default = []
 drive = ["storefront-rs/drive"]
 dropbox = ["storefront-rs/dropbox"]
 onedrive = ["storefront-rs/onedrive"]
+
+[build-dependencies]
+cbindgen = "0.26"
