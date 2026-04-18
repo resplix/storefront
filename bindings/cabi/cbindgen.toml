@@ -9,3 +9,9 @@ include = ["sf_client", "sf_error"]
 
 [parse]
 parse_deps = false
+
+# This tells cbindgen to respect #[cfg] attributes
+[defines]
+"feature = \"drive\"" = "SF_FEATURE_DRIVE"
+"feature = \"dropbox\"" = "SF_FEATURE_DROPBOX"
+"feature = \"onedrive\"" = "SF_FEATURE_ONEDRIVE"
