@@ -1,22 +1,11 @@
 language = "C"
-crate_types = ["staticlib", "cdylib"]
-export {
-    include = ["sf_client", "sf_error"]
-}
 style = "tag"
 header = "/* Storefront C ABI header */"
 documentation = true
 line_length = 80
-braces = "SameLine"
+
+[export]
+include = ["sf_client", "sf_error"]
 
 [parse]
-parse_deps = true
-include = ["storefront-core"]
-
-[enum]
-prefix_with_name = true
-
-[struct]
-# Use opaque structs for handles
-derive_copy = false
-derive_debug = false
+parse_deps = false
