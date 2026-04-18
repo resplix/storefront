@@ -2,19 +2,22 @@
 
 ## Goal
 
-Expose Storefront to JavaScript and Python consumers with two tiers:
+Expose Storefront to JavaScript, Python, C++, and Zig consumers with three tiers:
 
 1. **Core-only**: Path generation, validation, parsing — safe for browser WASM and lightweight use.
-2. **Provider-backed**: Full storage operations (upload, download, delete, presign) via native Rust providers.
+2. **Universal Native (FFI)**: A thin C ABI (`bindings/cabi`) that exposes the full provider surface to any C-compatible language.
+3. **Provider-backed High-Level Ops**: Idiomatic wrappers (Node.js/NAPI, Python/PyO3, C++/C++20, Zig) for full storage operations.
 
 ## Layout
 
-```text
 rust/storefront-core/         Core Rust crate with path/schema primitives
 rust/                         storefront-rs — native Rust client + providers (S3, R2, GCS, Local)
 bindings/npm/crate/           storefront-wasm — WASM binding (core-only, browser-safe)
-bindings/node/                @resplix/storefront-node — napi-rs native binding (core + providers)
-bindings/python/              storefront-py — PyO3/maturin binding (core + providers)
+bindings/cabi/                storefront-cabi — Universal C ABI (foundation for native bindings)
+bindings/cabi/storefront.hpp  C++20 header-only wrapper
+bindings/cabi/storefront.zig  Idiomatic Zig wrapper
+bindings/node/                @resplix/storefront-node — napi-rs native binding (full providers)
+bindings/python/              storefront-py — PyO3/maturin binding (full providers)
 ```
 
 ## Why this split
@@ -43,6 +46,9 @@ Native Rust client with async provider implementations:
 | Package | Runtime | Providers | How |
 |---------|---------|-----------|-----|
 | `storefront-wasm` | Browser + Node | ❌ Core only | wasm-bindgen |
+| `storefront-cabi` | Universal | ✅ Full | FFI (extern "C") |
+| `storefront.hpp` | C++20 | ✅ Full | Header-only wrapper around CABI |
+| `storefront.zig` | Zig | ✅ Full | Native import of CABI |
 | `@resplix/storefront-node` | Node.js | ✅ Full | napi-rs (async Rust → JS Promises) |
 | `storefront-py` | Python | ✅ Full | PyO3 + maturin (internal Tokio runtime) |
 
@@ -51,23 +57,25 @@ The provider layer depends on native SDKs, async runtimes, and credentials. That
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────┐
-│              storefront-core                    │
-│  path · category · validation · parsing         │
-└──────────┬──────────────┬──────────┬────────────┘
-           │              │          │
-  ┌────────▼────┐  ┌──────▼─────┐  ┌▼─────────────┐
-  │ storefront  │  │ storefront │  │  storefront   │
-  │    -wasm    │  │   -node    │  │     -py       │
-  │  (core)     │  │ (core +    │  │ (core +       │
-  │  browser    │  │  providers)│  │  providers)   │
-  └─────────────┘  └──────┬─────┘  └──────┬────────┘
-                          │               │
-                   ┌──────▼───────────────▼──────┐
-                   │       storefront-rs          │
-                   │  Client · Config · Provider  │
-                   │  S3 · R2 · GCS · Local       │
-                   └──────────────────────────────┘
+┌─────────────────────────────────────────────────────────┐
+│                    storefront-core                      │
+│        path · category · validation · parsing           │
+└──────────┬──────────────┬──────────┬──────────┬─────────┘
+           │              │          │          │
+  ┌────────▼────┐  ┌──────▼─────┐  ┌─▼──────┐  ┌▼─────────┐
+  │ storefront  │  │ storefront │  │ store- │  │  store-  │
+  │    -wasm    │  │   -node    │  │ front  │  │  front   │
+  │  (core)     │  │ (NAPI-RS)  │  │  -py   │  │  -cabi   │
+  │  browser    │  │  Node.js   │  │ (PyO3) │  │  (FFI)   │
+  └─────────────┘  └──────┬─────┘  └──┬─────┘  └──┬───────┘
+                          │           │           │
+                          └───────┬───┴───────────┘
+                                  │
+                   ┌──────────────▼─────────────┐
+                   │       storefront-rs        │
+                   │ Client · Config · Provider │
+                   │ S3 · R2 · GCS · Local      │
+                   └────────────────────────────┘
 ```
 
 ## Build Commands
@@ -94,6 +102,7 @@ cd bindings/python && maturin develop
 - ✅ `storefront-core` — standalone, tests pass
 - ✅ `storefront-rs` — compiles, depends on core, integration tests gated
 - ✅ `storefront-wasm` — compiles, core-only
+- ✅ `storefront-cabi` — Universal C ABI with feature parity
 - ✅ `storefront-node` — compiles, full provider support via napi-rs
 - ✅ `storefront-py` — compiles, full provider support via PyO3
 
