@@ -119,11 +119,11 @@ go/
 ### Prerequisites
 
 - **Go:** 1.26+
-- **Rust:** 1.75+ (via rustup)
-- **C++:** C++20 compatible compiler (e.g., g++ 15+)
-- **Zig:** 0.12.0+
+- **Rust:** `1.93.1` (via rustup)
+- **C++:** C++20 compatible compiler (`g++ 15.2.0` verified)
+- **Zig:** `0.15.2`
 - **Make:** For running tasks
-- **cbindgen:** For generating C headers
+- **cbindgen:** `0.29.2` (for generating C headers)
 
 
 ### Initial Setup
@@ -268,18 +268,26 @@ Drive v7 integration standardizes the metadata surface. The `stat()` method extr
 
 Native bindings use a thin C ABI layer defined in `bindings/cabi`. 
 
-**C++ Usage:**
-Include `storefront.hpp` in your project. It requires C++20.
+**The Linking Phase (Eliminating Ambiguity):**
+Headers (`.h`, `.hpp`) only provide function declarations. To call the "unmanaged code" in the Rust binary, you must link against the library:
+
+- **Windows**: Link against `target/release/storefront_cabi.dll.lib` and ensure `storefront_cabi.dll` is in the same folder as your `.exe`.
+- **Linux**: Link with `-lstorefront_cabi` and add the library path to `LD_LIBRARY_PATH`.
+
+**C++ Usage (`storefront.hpp`):**
+Requires C++20 and the header-only wrapper.
 ```cpp
 #include "storefront.hpp"
+// Link with -Ltarget/release -lstorefront_cabi
 auto client = storefront::Client("s3", "my-bucket", creds_json);
 client.upload("path/to/file", data_span);
 ```
 
-**Zig Usage:**
-Import `storefront.zig`.
+**Zig Usage (`storefront.zig`):**
+Imports the Zig wrapper which internally uses `@cImport`.
 ```zig
 const sf = @import("storefront.zig");
+// Build/Test with -I. -Ltarget/release -lstorefront_cabi -lc
 var client = try sf.Client.initWithParams("s3", "my-bucket", null, null, null, null);
 defer client.deinit();
 ```

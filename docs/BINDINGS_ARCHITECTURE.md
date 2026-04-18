@@ -78,6 +78,32 @@ The provider layer depends on native SDKs, async runtimes, and credentials. That
                    └────────────────────────────┘
 ```
 
+## Technical Deep-Dive: Symbol Resolution
+
+The bridge between the managed Rust world and unmanaged native code (C, C++, Zig) is built on the **Standard C ABI**.
+
+### Stable Entry Points
+To ensure that other languages can reliably find functions within the compiled library, we use two critical Rust attributes:
+- `#[no_mangle]`: This prevents the Rust compiler from renaming function symbols. A function named `sf_client_new` will appear exactly as `sf_client_new` in the library's exported symbol table.
+- `pub extern "C"`: This tells the compiler to use the standard C calling convention (cdecl), ensuring compatibility with any native compiler.
+
+### Opaque Pointer Pattern
+To maintain memory safety while passing objects across the FFI boundary, we use **Opaque Pointers** (Handles). 
+- A structure like `SfClient` is defined in Rust, but its fields are not exposed to the C header. 
+- The C side only sees a pointer `SfClient*`. 
+- This prevents native code from accidentally modifying Rust-owned data while allowing it to pass handles back to Rust for operations.
+
+### Memory Lifecycle
+1. **Allocation**: Rust allocates the object and returns a raw pointer (`Box::into_raw`).
+2. **Access**: Native code passes the pointer back to Rust. Rust temporarily re-acquires a reference (`&*ptr`) to perform work.
+3. **Deallocation**: Native code must call a specific free function (e.g., `sf_client_free`). Rust re-wraps the pointer in a `Box` (`Box::from_raw`), which then goes out of scope and frees the memory appropriately.
+
+## Verified Native Toolchains (v1.0)
+- **Rust**: `1.93.1`
+- **Zig**: `0.15.2`
+- **C++**: `g++ (MinGW/MSYS2) 15.2.0`
+- **Header Generation**: `cbindgen 0.29.2`
+
 ## Build Commands
 
 ```bash
