@@ -55,7 +55,7 @@ pub unsafe extern "C" fn sf_error_message(err: *const SfError) -> *const c_char 
 /// Returns a bitmask of capabilities/providers enabled in this binary.
 #[no_mangle]
 pub extern "C" fn sf_capabilities() -> u64 {
-    let mut caps = SF_CAP_S3 | SF_CAP_GCS | SF_CAP_AZURE | SF_CAP_LOCAL;
+    let caps = SF_CAP_S3 | SF_CAP_GCS | SF_CAP_AZURE | SF_CAP_LOCAL;
 
     #[cfg(feature = "drive")]
     {
