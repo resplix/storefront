@@ -1,6 +1,6 @@
 {
   "name": "@resplix/storefront-node",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Node.js native bindings for Storefront — storage abstraction for S3, R2, and GCS",
   "main": "index.js",
   "types": "index.d.ts",
