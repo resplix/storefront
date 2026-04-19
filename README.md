@@ -10,6 +10,8 @@
 ![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=flat&logo=c%2B%2B&logoColor=white)
 ![Zig](https://img.shields.io/badge/zig-%23EC915C.svg?style=flat&logo=zig&logoColor=white)
 
+[**Read our Vision & Constitution (VISION.md)**](VISION.md)
+
 ---
 
 ## The Problem
