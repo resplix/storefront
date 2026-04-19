@@ -1,12 +1,14 @@
 import 'dart:io';
+import 'package:path/path.dart' as p;
 import 'package:storefront_dart/storefront.dart';
 
 void main() {
   print('--- Storefront Dart v0.5 Smoke Test ---');
 
   // Point to the compiled native library
-  // In a real app, this would be bundled, but for dev we use the release target.
-  final libPath = '../../cabi/target/release/storefront_cabi.dll';
+  // Using an absolute path to avoid resolution issues on Windows
+  final currentDir = Directory.current.path;
+  final libPath = p.normalize(p.join(currentDir, '..', 'cabi', 'target', 'release', 'storefront_cabi.dll'));
 
   try {
     print('1. Testing Normalization...');
