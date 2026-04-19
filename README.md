@@ -2,6 +2,8 @@
 
 > **Polyglot storage abstraction for the modern cloud.** Go, Rust, Node.js, and Python implementations with unified path logic, provider-agnostic design, and production-ready abstractions for Azure Blob, R2, GCS, S3, and beyond.
 
+**The dumb pipe that makes smart data possible.**
+
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/go-%2300ADD8.svg?style=flat&logo=go&logoColor=white)
 ![Rust](https://img.shields.io/badge/rust-%23CE422B.svg?style=flat&logo=rust&logoColor=white)
