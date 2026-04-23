@@ -139,5 +139,58 @@ impl Config {
         self.gcs_backend = Some(backend);
         self
     }
-}
 
+    /// Validate the configuration based on provider requirements.
+    pub fn validate(&self) -> Result<(), crate::error::Error> {
+        if self.bucket.is_empty() {
+            return Err(crate::error::Error::Config("bucket name is required".to_string()));
+        }
+
+        let require_keys = |keys: &[&str]| -> Result<(), crate::error::Error> {
+            for key in keys {
+                if self.credentials.get(*key).and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+                    return Err(crate::error::Error::Config(format!(
+                        "{} provider requires '{}' in credentials",
+                        self.provider.as_ref(),
+                        key
+                    )));
+                }
+            }
+            Ok(())
+        };
+
+        match self.provider {
+            Provider::R2 => require_keys(&["account_id", "access_key", "secret_key"])?,
+            Provider::S3 | Provider::DigitalOceanSpaces | Provider::Wasabi | Provider::Minio | Provider::BackblazeB2 => {
+                require_keys(&["access_key", "secret_key"])?;
+            }
+            Provider::Azure => require_keys(&["account_name"])?,
+            Provider::GCS => {
+                if let Some(GcsBackend::GoogleNative) = self.gcs_backend {
+                    require_keys(&["credentials_file"])?;
+                } else {
+                    require_keys(&["access_key", "secret_key"])?;
+                }
+            }
+            Provider::GoogleDrive => require_keys(&["oauth_access_token"])?,
+            Provider::Dropbox => require_keys(&["token"])?,
+            Provider::OneDrive => require_keys(&["access_token"])?,
+            _ => {} // Local requires nothing by default
+        }
+
+        // Additional constraints
+        match self.provider {
+            Provider::Minio if self.endpoint.is_none() => {
+                return Err(crate::error::Error::Config("minio provider requires an endpoint".to_string()));
+            }
+            Provider::BackblazeB2 => {
+                if self.endpoint.is_none() && self.credentials.get("s3_endpoint").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+                    return Err(crate::error::Error::Config("backblaze_b2 provider requires an endpoint or 's3_endpoint' in credentials".to_string()));
+                }
+            }
+            _ => {}
+        }
+
+        Ok(())
+    }
+}
