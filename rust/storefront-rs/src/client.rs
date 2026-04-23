@@ -45,6 +45,8 @@ impl Client {
 
     /// Create a new Storefront client.
     pub async fn new(config: Config) -> Result<Self> {
+        config.validate()?;
+
         //checks the provider key field i the json and matches it with the enum Provider
         //then builds the provider
         let provider = Self::build_provider(&config).await?;
@@ -58,6 +60,8 @@ impl Client {
 
     /// Create a client with a custom path resolver.
     pub async fn with_resolver(config: Config, resolver: Arc<dyn PathResolver>) -> Result<Self> {
+        config.validate()?;
+
         let provider = Self::build_provider(&config).await?;
 
         Ok(Client {
