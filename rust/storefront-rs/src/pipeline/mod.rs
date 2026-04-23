@@ -139,31 +139,31 @@ impl MultipartSink for MonolithicSinkAdapter {
 pub struct BroadcastChunk {
     pub part_number: u32,
     pub bytes: Arc<[u8]>,
-    pub checksum: Option<String>,
+    pub checksum: Option<String>,//this field is not implemented in code,,could be a hash
 }
 
 /// A producer-driven broadcast event.
 #[derive(Debug, Clone)]
 pub enum BroadcastEvent {
-    Chunk(BroadcastChunk),
-    Finish,
-    Abort { reason: String },
+    Chunk(BroadcastChunk),//a carrier for the chunk data
+    Finish,//emits a sinal
+    Abort { reason: String },//carries error message
 }
 
 /// Broadcast completion strategy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BroadcastMode {
-    Strict,
-    BestEffort,
-    Quorum(usize),
+    Strict,//all must succeed
+    BestEffort,//success if any succeeds
+    Quorum(usize),//fixed number of that will succeed(N)
 }
 
 /// Broadcast runtime settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroadcastConfig {
-    pub mode: BroadcastMode,
-    pub queue_capacity: usize,
+    pub mode: BroadcastMode,//enum variant
+    pub queue_capacity: usize,// the number we will have in queue
 }
 
 impl Default for BroadcastConfig {
@@ -211,6 +211,7 @@ pub struct BroadcastTargetReport {
 }
 
 /// Final multi-target report.
+// this holds accountability of the status of the upload...
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BroadcastReport {
     pub mode: BroadcastMode,
