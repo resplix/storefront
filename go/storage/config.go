@@ -62,10 +62,74 @@ func (c *Config) WithGCSNative(useNative bool) *Config {
 	return c
 }
 
-// Validate checks if configuration is valid
 func (c *Config) Validate() error {
 	if c.Bucket == "" {
 		return fmt.Errorf("bucket name is required")
 	}
+
+	requireKeys := func(keys ...string) error {
+		for _, key := range keys {
+			val, ok := c.Credentials[key]
+			if !ok || val == nil {
+				return fmt.Errorf("%s provider requires '%s' in credentials", c.Provider, key)
+			}
+			str, isStr := val.(string)
+			if !isStr || str == "" {
+				return fmt.Errorf("%s provider requires '%s' in credentials", c.Provider, key)
+			}
+		}
+		return nil
+	}
+
+	switch c.Provider {
+	case ProviderR2:
+		if err := requireKeys("account_id", "access_key", "secret_key"); err != nil {
+			return err
+		}
+	case ProviderS3, ProviderDigitalOceanSpaces, ProviderWasabi, ProviderMinio, ProviderBackblazeB2:
+		if err := requireKeys("access_key", "secret_key"); err != nil {
+			return err
+		}
+	case ProviderAzure:
+		if err := requireKeys("account_name"); err != nil {
+			return err
+		}
+	case ProviderGCS:
+		if c.GCSNative {
+			if err := requireKeys("credentials_file"); err != nil {
+				return err
+			}
+		} else {
+			if err := requireKeys("access_key", "secret_key"); err != nil {
+				return err
+			}
+		}
+	case ProviderGoogleDrive:
+		if err := requireKeys("oauth_access_token"); err != nil {
+			return err
+		}
+	case ProviderDropbox:
+		if err := requireKeys("token"); err != nil {
+			return err
+		}
+	case ProviderOneDrive:
+		if err := requireKeys("access_token"); err != nil {
+			return err
+		}
+	}
+
+	// Additional constraints
+	switch c.Provider {
+	case ProviderMinio:
+		if c.Endpoint == "" {
+			return fmt.Errorf("minio provider requires an endpoint")
+		}
+	case ProviderBackblazeB2:
+		s3Endpoint, _ := c.Credentials["s3_endpoint"].(string)
+		if c.Endpoint == "" && s3Endpoint == "" {
+			return fmt.Errorf("backblaze_b2 provider requires an endpoint or 's3_endpoint' in credentials")
+		}
+	}
+
 	return nil
 }
