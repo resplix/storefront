@@ -12,20 +12,29 @@ type B2Provider struct {
 	inner *S3Provider
 }
 
-func NewB2Provider(bucket, region, accessKey, secretKey, endpoint string) (*B2Provider, error) {
-	if endpoint == "" {
+type B2Config struct {
+	Bucket    string
+	Region    string
+	AccessKey string
+	SecretKey string
+	Endpoint  string
+}
+
+
+func NewB2Provider(bucket, cfg B2Config) (*B2Provider, error) {
+	if cfg.Endpoint == "" {
 		return nil, fmt.Errorf("backblaze b2 requires an explicit S3 endpoint")
 	}
-	if region == "" {
-		region = "us-west-004"
+	if cfg.Region == "" {
+		cfg.Region = "us-west-004"
 	}
 
 	inner, err := NewS3Provider(S3Config{
-		Bucket:       bucket,
-		Region:       region,
-		Endpoint:     endpoint,
-		AccessKey:    accessKey,
-		SecretKey:    secretKey,
+		Bucket:       cfg.Bucket,
+		Region:       cfg.Region,
+		Endpoint:     cfg.Endpoint,
+		AccessKey:    cfg.AccessKey,
+		SecretKey:    cfg.SecretKey,
 		UsePathStyle: true,
 	})
 	if err != nil {

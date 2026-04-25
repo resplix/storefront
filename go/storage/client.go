@@ -102,21 +102,53 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 		if region == "" {
 			region = "nyc3"
 		}
-		return provider.NewSpacesProvider(config.Bucket, region, accessKey, secretKey, config.Endpoint)
+		return provider.NewSpacesProvider(
+			provider.DigitalOceanSpacesConfig{
+				Bucket:    config.Bucket,
+				Region:    region,
+				AccessKey: accessKey,
+				SecretKey: secretKey,
+				Endpoint:  config.Endpoint,
+			},
+		)
 	case ProviderWasabi:
 		region := config.Region
 		if region == "" {
 			region = "us-east-1"
 		}
-		return provider.NewWasabiProvider(config.Bucket, region, accessKey, secretKey, config.Endpoint)
+		return provider.NewWasabiProvider(
+			provider.WasabiConfig{
+				Bucket:    config.Bucket,
+				Region:    region,
+				AccessKey: accessKey,
+				SecretKey: secretKey,
+				Endpoint:  config.Endpoint,
+			},
+		)
 	case ProviderMinio:
-		return provider.NewMinioProvider(config.Bucket, config.Region, accessKey, secretKey, config.Endpoint)
+		return provider.NewMinioProvider(
+			provider.MinioConfig{
+				Bucket:    config.Bucket,
+				Region:    config.Region,
+				AccessKey: accessKey,
+				SecretKey: secretKey,
+				Endpoint:  config.Endpoint,
+			},
+		)
 	case ProviderBackblazeB2:
 		endpoint := config.Endpoint
 		if endpoint == "" {
 			endpoint = credentialString(config, "s3_endpoint")
 		}
-		return provider.NewB2Provider(config.Bucket, config.Region, accessKey, secretKey, endpoint)
+		return provider.NewB2Provider(
+			provider.B2Config{
+				Bucket:    config.Bucket,
+				Region:    config.Region,
+				AccessKey: accessKey,
+				SecretKey: secretKey,
+				Endpoint:  endpoint,
+			},
+		)
 	case ProviderLocal:
 		basePath := credentialString(config, "base_path")
 		if basePath == "" {
@@ -124,7 +156,10 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 		}
 		return provider.NewLocalProvider(basePath, config.Bucket), nil
 	case ProviderGoogleDrive:
-		return provider.NewDriveProvider(ctx, credentialString(config, "access_token"), credentialString(config, "root_folder_id"))
+		return provider.NewDriveProvider(ctx, provider.GoogleDriveConfig{
+			AccessToken: credentialString(config, "access_token"),
+			RootFolderID: credentialString(config, "root_folder_id"),
+		})
 	case ProviderDropbox:
 		return provider.NewDropboxProvider(credentialString(config, "token")), nil
 	case ProviderOneDrive:

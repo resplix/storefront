@@ -12,21 +12,30 @@ type MinioProvider struct {
 	inner *S3Provider
 }
 
-func NewMinioProvider(bucket, region, accessKey, secretKey, endpoint string) (*MinioProvider, error) {
-	if endpoint == "" {
+type MinioConfig struct {
+	Bucket    string
+	Region    string
+	AccessKey string
+	SecretKey string
+	Endpoint  string
+}
+
+
+func NewMinioProvider(bucket string, cfg MinioConfig) (*MinioProvider, error) {
+	if cfg.Endpoint == "" {
 		return nil, fmt.Errorf("minio requires an explicit endpoint")
 	}
 
-	if region == "" {
-		region = "us-east-1"
+	if cfg.Region == "" {
+		cfg.Region = "us-east-1"
 	}
 
 	inner, err := NewS3Provider(S3Config{
-		Bucket:       bucket,
-		Region:       region,
-		Endpoint:     endpoint,
-		AccessKey:    accessKey,
-		SecretKey:    secretKey,
+		Bucket:       cfg.Bucket,
+		Region:       cfg.Region,
+		Endpoint:     cfg.Endpoint,
+		AccessKey:    cfg.AccessKey,
+		SecretKey:    cfg.SecretKey,
 		UsePathStyle: true,
 	})
 	if err != nil {

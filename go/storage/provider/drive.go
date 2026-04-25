@@ -18,16 +18,21 @@ type DriveProvider struct {
 	rootID  string
 }
 
+type GoogleDriveConfig struct {
+	AccessToken string
+	RootFolderID string
+}
+
 // NewDriveProvider creates a new Google Drive provider.
-func NewDriveProvider(ctx context.Context, accessToken string, rootFolderID string) (*DriveProvider, error) {
-	if rootFolderID == "" {
-		rootFolderID = "root"
+func NewDriveProvider(ctx context.Context, cfg GoogleDriveConfig) (*DriveProvider, error) {
+	if cfg.RootFolderID == "" {
+		cfg.RootFolderID = "root"
 	}
 
 	// Simple static token source for prototype
 	httpClient := &http.Client{
 		Transport: &roundTripper{
-			token: accessToken,
+			token: cfg.AccessToken,
 			base:  http.DefaultTransport,
 		},
 	}
@@ -39,7 +44,7 @@ func NewDriveProvider(ctx context.Context, accessToken string, rootFolderID stri
 
 	return &DriveProvider{
 		service: srv,
-		rootID:  rootFolderID,
+		rootID:  cfg.RootFolderID,
 	}, nil
 }
 

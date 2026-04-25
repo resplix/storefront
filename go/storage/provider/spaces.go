@@ -12,17 +12,26 @@ type SpacesProvider struct {
 	inner *S3Provider
 }
 
-func NewSpacesProvider(bucket, region, accessKey, secretKey, endpoint string) (*SpacesProvider, error) {
-	if endpoint == "" {
-		endpoint = fmt.Sprintf("https://%s.digitaloceanspaces.com", region)
+type DigitalOceanSpacesConfig struct {
+	Bucket    string
+	Region    string
+	AccessKey string
+	SecretKey string
+	Endpoint  string
+}
+
+
+func NewSpacesProvider(bucket string, cfg DigitalOceanSpacesConfig) (*SpacesProvider, error) {
+	if cfg.Endpoint == "" {
+		cfg.Endpoint = fmt.Sprintf("https://%s.digitaloceanspaces.com", cfg.Region)
 	}
 
 	inner, err := NewS3Provider(S3Config{
-		Bucket:       bucket,
-		Region:       region,
-		Endpoint:     endpoint,
-		AccessKey:    accessKey,
-		SecretKey:    secretKey,
+		Bucket:       cfg.Bucket,
+		Region:       cfg.Region,
+		Endpoint:     cfg.Endpoint,
+		AccessKey:    cfg.AccessKey,
+		SecretKey:    cfg.SecretKey,
 		UsePathStyle: false,
 	})
 	if err != nil {
