@@ -82,14 +82,14 @@ func (p *GCSNativeProvider) Upload(ctx context.Context, path string, data io.Rea
 	return path, nil
 }
 
-func (p *GCSNativeProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *GCSNativeProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	r, err := p.object(path).NewReader(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer r.Close()
 
-	return io.ReadAll(r)
+	return io.NopCloser(r), nil
 }
 
 func (p *GCSNativeProvider) Delete(ctx context.Context, path string) error {

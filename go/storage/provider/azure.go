@@ -244,7 +244,7 @@ func (p *AzureProvider) Upload(ctx context.Context, path string, data io.Reader)
 	return fmt.Sprintf("azure://%s/%s", p.container, path), nil
 }
 
-func (p *AzureProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *AzureProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	response, err := p.blobClient(p.container, path).DownloadStream(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to download from azure blob: %w", err)
@@ -253,12 +253,19 @@ func (p *AzureProvider) Download(ctx context.Context, path string) ([]byte, erro
 	reader := response.NewRetryReader(ctx, nil)
 	defer reader.Close()
 
-	data, err := io.ReadAll(reader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read azure blob body: %w", err)
-	}
-
-	return data, nil
+	// data, err := io.ReadAll(reader)
+	// if err != nil {
+	// 	return nil, fmt.Errorf("failed to read azure blob body: %w", err)
+	// }
+	pr,pw := io.Pipe()
+	go func() {
+		defer pw.Close()
+		_, err := io.Copy(pw, reader)
+		if err != nil {
+			pw.CloseWithError(err)
+		}
+	}()
+	return io.NopCloser(pr), nil
 }
 
 func (p *AzureProvider) Delete(ctx context.Context, path string) error {

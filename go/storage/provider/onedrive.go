@@ -72,13 +72,21 @@ func (p *OneDriveProvider) Upload(ctx context.Context, path string, data io.Read
     return *res.GetId(), nil
 }
 
-func (p *OneDriveProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *OneDriveProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
     res, err := p.client.Drives().ByDriveId(p.driveID).Items().ByDriveItemId(p.itemPath(path)).Content().Get(ctx, nil)
     if err != nil {
         return nil, fmt.Errorf("onedrive download failed: %w", err)
     }
-    // res is already []byte, return directly
-    return res, nil
+    // res is already io.Reader, return directly
+    pr,pw := io.Pipe()
+    go func() {
+        defer pw.Close()
+        pw.Write(res)
+        if err != nil {
+            pw.CloseWithError(err)
+        }
+    }()
+    return io.NopCloser(pr), nil
 }
 
 func (p *OneDriveProvider) Delete(ctx context.Context, path string) error {

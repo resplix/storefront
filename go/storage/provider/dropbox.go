@@ -38,7 +38,7 @@ func (p *DropboxProvider) Upload(ctx context.Context, path string, data io.Reade
 	return res.PathDisplay, nil
 }
 
-func (p *DropboxProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *DropboxProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	path = normalizeDropboxPath(path)
 	arg := files.NewDownloadArg(path)
 	
@@ -48,7 +48,7 @@ func (p *DropboxProvider) Download(ctx context.Context, path string) ([]byte, er
 	}
 	defer content.Close()
 
-	return io.ReadAll(content)
+	return io.NopCloser(content), nil
 }
 
 func (p *DropboxProvider) Delete(ctx context.Context, path string) error {

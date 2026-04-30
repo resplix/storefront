@@ -75,7 +75,7 @@ func (p *DriveProvider) Upload(ctx context.Context, path string, data io.Reader)
 	return res.Id, nil
 }
 
-func (p *DriveProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *DriveProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	// In Drive, 'path' here is expected to be the File ID for simplicity in this prototype,
 	// or we'd need a path resolver similar to the Rust implementation.
 	res, err := p.service.Files.Get(path).Download()
@@ -84,7 +84,7 @@ func (p *DriveProvider) Download(ctx context.Context, path string) ([]byte, erro
 	}
 	defer res.Body.Close()
 
-	return io.ReadAll(res.Body)
+	return res.Body, nil
 }
 
 func (p *DriveProvider) Delete(ctx context.Context, path string) error {
