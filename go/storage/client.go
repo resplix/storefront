@@ -103,6 +103,7 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 			region = "nyc3"
 		}
 		return provider.NewSpacesProvider(
+			config.Bucket,
 			provider.DigitalOceanSpacesConfig{
 				Bucket:    config.Bucket,
 				Region:    region,
@@ -117,6 +118,7 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 			region = "us-east-1"
 		}
 		return provider.NewWasabiProvider(
+			config.Bucket,
 			provider.WasabiConfig{
 				Bucket:    config.Bucket,
 				Region:    region,
@@ -127,6 +129,7 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 		)
 	case ProviderMinio:
 		return provider.NewMinioProvider(
+			config.Bucket,
 			provider.MinioConfig{
 				Bucket:    config.Bucket,
 				Region:    config.Region,
@@ -141,6 +144,7 @@ func buildProvider(ctx context.Context, config *Config) (provider.Provider, erro
 			endpoint = credentialString(config, "s3_endpoint")
 		}
 		return provider.NewB2Provider(
+			config.Bucket,
 			provider.B2Config{
 				Bucket:    config.Bucket,
 				Region:    config.Region,
@@ -219,7 +223,7 @@ func (c *Client) Upload(ctx context.Context, path string, data io.Reader) (strin
 }
 
 // Download retrieves data from the configured provider.
-func (c *Client) Download(ctx context.Context, path string) ([]byte, error) {
+func (c *Client) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	if c.provider == nil {
 		return nil, NewError(ErrorTypeProvider, "no provider configured")
 	}
