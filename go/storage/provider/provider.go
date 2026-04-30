@@ -97,7 +97,7 @@ func (c ProviderCapabilities) SupportsLifecycleUtility() bool {
 // Provider interface for storage implementations.
 type Provider interface {
 	Upload(ctx context.Context, path string, data io.Reader) (string, error)
-	Download(ctx context.Context, path string) ([]byte, error)
+	Download(ctx context.Context, path string) (io.ReadCloser, error)
 	Delete(ctx context.Context, path string) error
 	Exists(ctx context.Context, path string) (bool, error)
 	List(ctx context.Context, prefix string) ([]ObjectInfo, error)
