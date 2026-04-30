@@ -3,9 +3,8 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"fmt"
-
+    
 	"github.com/Resplix/storefront/go/storage/provider"
 )
 
@@ -76,11 +75,8 @@ func main() {
 		    SecretKey:        "secret-key",
 		  Endpoint:        "https://s3.us-west-004.backblazeb2.com",
 	})
-	local := provider.NewLocalProvider("./storage-dev","media-bucket"){
-		BasePath: "./storage-dev",
-		Bucket:   "media-bucket",
-	}
-)
+	local := provider.NewLocalProvider("media-bucket", "./local-storage")
+
 
 	fmt.Println("Available providers:")
 	fmt.Printf("R2:           %v\n", r2)
