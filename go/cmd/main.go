@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-
+     "io"
 	"github.com/Resplix/storefront/go/storage"
 	"github.com/spf13/cobra"
 )
@@ -145,8 +145,23 @@ func download() {
 		fmt.Printf("Error downloading: %v\n", err)
 		os.Exit(1)
 	}
+	f, err := os.Create(outputPath)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer f.Close()
 
-	err = os.WriteFile(outputPath, data, 0644)
+    pr, pw := io.Pipe()
+	go func() {
+		defer pw.Close()
+		_, err := pw.Write(data)
+		if err != nil {
+			fmt.Printf("Error copying data: %v\n", err)
+			os.Exit(1)
+		}
+	}()
+
+	err = os.Copy( f, pr)
 	if err != nil {
 		fmt.Printf("Error writing file: %v\n", err)
 		os.Exit(1)
