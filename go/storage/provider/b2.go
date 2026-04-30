@@ -21,7 +21,7 @@ type B2Config struct {
 }
 
 
-func NewB2Provider(bucket, cfg B2Config) (*B2Provider, error) {
+func NewB2Provider(bucket string, cfg B2Config) (*B2Provider, error) {
 	if cfg.Endpoint == "" {
 		return nil, fmt.Errorf("backblaze b2 requires an explicit S3 endpoint")
 	}
