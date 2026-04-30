@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 
 	"github.com/Resplix/storefront/go/storage/provider"
@@ -40,11 +41,46 @@ func main() {
 		fmt.Println("Error initializing S3 provider:", err)
 		return
 	}
-	spaces, _ := provider.NewSpacesProvider("media-bucket", "nyc3", "access-key", "secret-key", "")
-	wasabi, _ := provider.NewWasabiProvider("media-bucket", "us-east-1", "access-key", "secret-key", "")
-	minio, _ := provider.NewMinioProvider("media-bucket", "us-east-1", "access-key", "secret-key", "http://127.0.0.1:9000")
-	b2, _ := provider.NewB2Provider("media-bucket", "us-west-004", "key-id", "application-key", "https://s3.us-west-004.backblazeb2.com")
-	local := provider.NewLocalProvider("./storage-dev", "media-bucket")
+	spaces, _ := provider.NewSpacesProvider("media-bucket",provider.DigitalOceanSpacesConfig{
+		Bucket:    "media-bucket",
+		Region:    "nyc3",
+		AccessKey: "access-key",
+		SecretKey: "secret-key",
+		Endpoint:  "https://nyc3.digitaloceanspaces.com",
+	},
+)
+	wasabi, _ := provider.NewWasabiProvider(
+		"media-bucket",
+		provider.WasabiConfig{
+		Bucket:    "media-bucket",
+		Region:    "us-east-1",
+		AccessKey: "access-key",
+		SecretKey: "secret-key",
+	},
+)
+	minio, _ := provider.NewMinioProvider(
+		"media-bucket",
+		provider.MinioConfig{
+			Bucket:    "media-bucket",
+			Region:    "us-east-1",
+			AccessKey: "access-key",
+			SecretKey: "secret-key",
+			Endpoint:  "http://127.0.0.1:9000",
+	})
+	b2, _ := provider.NewB2Provider(
+		"media-bucket",
+		provider.B2Config{
+			Bucket:          "media-bucket",
+			Region:          "us-west-004",
+		    AccessKey:        "access-key",
+		    SecretKey:        "secret-key",
+		  Endpoint:        "https://s3.us-west-004.backblazeb2.com",
+	})
+	local := provider.NewLocalProvider("./storage-dev","media-bucket"){
+		BasePath: "./storage-dev",
+		Bucket:   "media-bucket",
+	}
+)
 
 	fmt.Println("Available providers:")
 	fmt.Printf("R2:           %v\n", r2)
