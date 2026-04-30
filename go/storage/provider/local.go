@@ -47,8 +47,8 @@ func (p *LocalProvider) Upload(ctx context.Context, path string, data io.Reader)
 	return path, nil
 }
 
-func (p *LocalProvider) Download(ctx context.Context, path string) ([]byte, error) {
-	return os.ReadFile(p.resolve(path))
+func (p *LocalProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
+	return os.Open(p.resolve(path))
 }
 
 func (p *LocalProvider) Delete(ctx context.Context, path string) error {

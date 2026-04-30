@@ -43,7 +43,7 @@ func NewWasabiProvider(bucket string, cfg WasabiConfig) (*WasabiProvider, error)
 func (p *WasabiProvider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
 	return p.inner.Upload(ctx, path, data)
 }
-func (p *WasabiProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *WasabiProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	return p.inner.Download(ctx, path)
 }
 func (p *WasabiProvider) Delete(ctx context.Context, path string) error {

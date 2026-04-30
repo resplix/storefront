@@ -46,7 +46,7 @@ func (p *GCSProvider) Upload(ctx context.Context, path string, data io.Reader) (
 	return p.inner.Upload(ctx, path, data)
 }
 
-func (p *GCSProvider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *GCSProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	return p.inner.Download(ctx, path)
 }
 

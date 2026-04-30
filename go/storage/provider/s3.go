@@ -173,7 +173,7 @@ func (p *S3Provider) Upload(ctx context.Context, path string, data io.Reader) (s
 }
 
 // Download retrieves data from S3.
-func (p *S3Provider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *S3Provider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	path = normalizePath(path)
 	result, err := p.client.GetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(p.bucket),
@@ -184,11 +184,19 @@ func (p *S3Provider) Download(ctx context.Context, path string) ([]byte, error) 
 	}
 	defer result.Body.Close()
 
-	data, err := io.ReadAll(result.Body)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read object body: %w", err)
-	}
-	return data, nil
+	// data, err := io.ReadAll(result.Body)
+	// if err != nil {
+	// 	return nil, fmt.Errorf("failed to read object body: %w", err)
+	// }
+	pr, pw := io.Pipe()
+	go func() {
+		defer pw.Close()
+		_, err = io.Copy(pw, result.Body)
+		if err != nil {
+			pw.CloseWithError(fmt.Errorf("failed to read object body: %w", err))
+		}
+	}()
+	return io.NopCloser(pr), nil
 }
 
 // Delete removes data from S3.

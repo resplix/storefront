@@ -56,7 +56,7 @@ func (p *R2Provider) Upload(ctx context.Context, path string, data io.Reader) (s
 	return p.inner.Upload(ctx, path, data)
 }
 
-func (p *R2Provider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *R2Provider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	return p.inner.Download(ctx, path)
 }
 

@@ -47,7 +47,7 @@ func NewB2Provider(bucket, cfg B2Config) (*B2Provider, error) {
 func (p *B2Provider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
 	return p.inner.Upload(ctx, path, data)
 }
-func (p *B2Provider) Download(ctx context.Context, path string) ([]byte, error) {
+func (p *B2Provider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	return p.inner.Download(ctx, path)
 }
 func (p *B2Provider) Delete(ctx context.Context, path string) error {
