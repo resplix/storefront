@@ -6,7 +6,7 @@ import (
 	"os"
      "io"
 	"log"
-	"github.com/Resplix/storefront/go/storage"
+	"github.com/resplix/storefront/go/storage"
 	"github.com/spf13/cobra"
 )
 

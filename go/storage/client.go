@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/Resplix/storefront/go/storage/provider"
+	"github.com/resplix/storefront/go/storage/provider"
 )
 
 // StorageProviderInterface defines storage operations.

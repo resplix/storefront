@@ -1,4 +1,4 @@
-module github.com/Resplix/storefront/go
+module github.com/resplix/storefront/go
 
 go 1.26.1
 

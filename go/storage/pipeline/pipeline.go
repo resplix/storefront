@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/Resplix/storefront/go/storage/provider"
+	"github.com/resplix/storefront/go/storage/provider"
 )
 
 // BroadcastTarget dictates where to fan-out chunks.
