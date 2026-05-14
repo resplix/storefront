@@ -105,7 +105,7 @@ Lifecycle is intentionally boring in the current Rust implementation: your app d
 ### Go
 
 ```bash
-go get github.com/Resplix/storefront/go
+go get github.com/resplix/storefront/go
 ```
 
 ### Rust
@@ -114,7 +114,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-storefront = { git = "https://github.com/Resplix/storefront", package = "storefront-rs" }
+storefront = { git = "https://github.com/resplix/storefront", package = "storefront-rs" }
 ```
 
 ### Node.js
@@ -148,7 +148,7 @@ import (
     "fmt"
     "time"
 
-    "github.com/Resplix/storefront/go/storage"
+    "github.com/resplix/storefront/go/storage"
 )
 
 func main() {
@@ -434,7 +434,7 @@ Resplix's infrastructure spans multiple languages for good reasons:
 
 ## Integration: vox-storage (Media-Aware Layer)
 
-For media-specific operations, use [vox-storage](https://github.com/Resplix/vox-storage) (Rust-only), which builds on Storefront:
+For media-specific operations, use [vox-storage](https://github.com/resplix/vox-storage) (Rust-only), which builds on Storefront:
 
 ```rust
 use vox_storage::MediaStore;
@@ -470,7 +470,7 @@ make test-integration PROVIDER=r2
 
 ## Licensing
 
-**Storefront** is open source under the **Apache 2.0** license, developed and maintained by [Resplix, Inc.](https://Resplix.com)
+**Storefront** is open source under the **Apache 2.0** license, developed and maintained by [Resplix, Inc.](https://resplix.com)
 
 When you use Storefront:
 - ✅ You can use it freely (personal, commercial, proprietary)
@@ -493,8 +493,8 @@ When you use Storefront:
 
 ## Support
 
-- **Issues:** [GitHub Issues](https://github.com/Resplix/storefront/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/Resplix/storefront/discussions)
+- **Issues:** [GitHub Issues](https://github.com/resplix/storefront/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/resplix/storefront/discussions)
 - **Email:** eng@Resplix.com
 
 ---
