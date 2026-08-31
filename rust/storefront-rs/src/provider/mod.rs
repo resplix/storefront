@@ -53,6 +53,47 @@ pub enum ProviderClass {
     Local,
 }
 
+/// Represents a byte range within an object
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ByteRange {
+    pub start: u64,
+    pub end: u64, // inclusive
+}
+
+impl ByteRange {
+    pub fn new(start: u64, end: u64) -> Self {
+        Self { start, end }
+    }
+    
+    pub fn length(&self) -> u64 {
+        self.end - self.start + 1
+    }
+    
+    pub fn to_http_header(&self) -> String {
+        format!("bytes={}-{}", self.start, self.end)
+    }
+}
+
+/// Batch range request for efficient multi-range fetching
+#[derive(Debug, Clone)]
+pub struct BatchRangeRequest {
+    pub path: String,
+    pub ranges: Vec<ByteRange>,
+}
+
+/// Result of a batch range fetch
+#[derive(Debug)]
+pub struct BatchRangeResult {
+    pub ranges: Vec<RangeData>,
+}
+
+#[derive(Debug)]
+pub struct RangeData {
+    pub range: ByteRange,
+    pub data: Bytes,
+}
+
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderCapabilities {
     pub class: ProviderClass,
