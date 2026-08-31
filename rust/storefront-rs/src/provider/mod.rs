@@ -42,6 +42,7 @@ use std::sync::Arc;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
+use bytes::Bytes;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
