@@ -147,6 +147,23 @@ pub trait StorageProvider: Send + Sync {
         part_size: u64,
     ) -> Result<String>;
 
+    /// Download a specific byte range of an object.
+    /// 
+    /// # Use Cases
+    /// - Merkle proof verification: Fetch only sibling hashes from manifest
+    /// - Parallel restore: Multiple workers fetch different ranges simultaneously
+    /// - Selective restore: Fetch only needed partitions or table data
+    async fn fetch_range(
+        &self,
+        path: &str,
+        range: ByteRange,
+    ) -> Result<Bytes> {
+        Err(Error::Provider(format!(
+            "provider does not support range fetch for {}",
+            path
+        )))
+    }
+
     /// Download data from the specified path.
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
