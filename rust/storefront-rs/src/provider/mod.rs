@@ -104,6 +104,21 @@ pub struct ObjectMetadata {
     pub checksum: Option<ChecksumInfo>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChecksumInfo {
+    pub algorithm: ChecksumAlgorithm,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ChecksumAlgorithm {
+    Crc32,
+    Crc32c,
+    Sha1,
+    Sha256,
+    Blake3,
+}
+
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderCapabilities {
