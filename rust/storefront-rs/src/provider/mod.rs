@@ -164,6 +164,34 @@ pub trait StorageProvider: Send + Sync {
         )))
     }
 
+    /// Download multiple byte ranges from the same object in a single request.
+    /// 
+    /// # S3 Implementation Details
+    /// S3 supports this via the `Range` header with comma-separated ranges:
+    /// `Range: bytes=0-1023, 2048-4095`
+    /// 
+    /// # Returns
+    /// A vector of `(ByteRange, Bytes)` pairs, one for each requested range.
+    /// The provider may return ranges in any order; the caller should check
+    /// the `range` field to identify which data corresponds to which request.
+    async fn fetch_batch_ranges(
+        &self,
+        path: &str,
+        ranges: &[ByteRange],
+    ) -> Result<Vec<RangeData>> {
+        // Fallback to sequential fetching if batch not supported
+        let mut results = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            let data = self.fetch_range(path, *range).await?;
+            results.push(RangeData {
+                range: *range,
+                data,
+            });
+        }
+        Ok(results)
+    }
+
+
     /// Download data from the specified path.
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
