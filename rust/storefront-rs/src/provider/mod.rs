@@ -131,6 +131,13 @@ pub struct ProviderCapabilities {
     pub restore_supported: bool,
     pub presign_supported: bool,
     pub multipart_upload: bool,
+    // Range operation capabilities
+    pub range_fetch_supported: bool,
+    pub batch_range_fetch_supported: bool,
+    pub parallel_range_fetch_supported: bool,
+    pub range_upload_supported: bool,
+    pub max_range_fetch_size: Option<u64>,
+    pub max_batch_ranges: Option<u16>,
 }
 
 impl ProviderCapabilities {
