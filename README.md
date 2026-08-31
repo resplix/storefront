@@ -8,6 +8,7 @@
 ![Go](https://img.shields.io/badge/go-%2300ADD8.svg?style=flat&logo=go&logoColor=white)
 ![Rust](https://img.shields.io/badge/rust-%23CE422B.svg?style=flat&logo=rust&logoColor=white)
 ![NodeJS](https://img.shields.io/badge/node.js-6DA55F?style=flat&logo=node.js&logoColor=white)
+![Dart](https://img.shields.io/badge/dart-13B5EA.svg?style=flat&logo=dart&logoColor=white)
 ![Python](https://img.shields.io/badge/python-3670A0?style=flat&logo=python&logoColor=ffdd54)
 ![C++](https://img.shields.io/badge/c++-%2300599C.svg?style=flat&logo=c%2B%2B&logoColor=white)
 ![Zig](https://img.shields.io/badge/zig-%23EC915C.svg?style=flat&logo=zig&logoColor=white)
@@ -105,7 +106,7 @@ Lifecycle is intentionally boring in the current Rust implementation: your app d
 ### Go
 
 ```bash
-go get github.com/Resplix/storefront/go
+go get github.com/resplix/storefront/go
 ```
 
 ### Rust
@@ -114,7 +115,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-storefront = { git = "https://github.com/Resplix/storefront", package = "storefront-rs" }
+storefront = { git = "https://github.com/resplix/storefront", package = "storefront-rs" }
 ```
 
 ### Node.js
@@ -148,7 +149,7 @@ import (
     "fmt"
     "time"
 
-    "github.com/Resplix/storefront/go/storage"
+    "github.com/resplix/storefront/go/storage"
 )
 
 func main() {
@@ -434,7 +435,7 @@ Resplix's infrastructure spans multiple languages for good reasons:
 
 ## Integration: vox-storage (Media-Aware Layer)
 
-For media-specific operations, use [vox-storage](https://github.com/Resplix/vox-storage) (Rust-only), which builds on Storefront:
+For media-specific operations, use [vox-storage](https://github.com/resplix/vox-storage) (Rust-only), which builds on Storefront:
 
 ```rust
 use vox_storage::MediaStore;
@@ -470,7 +471,7 @@ make test-integration PROVIDER=r2
 
 ## Licensing
 
-**Storefront** is open source under the **Apache 2.0** license, developed and maintained by [Resplix, Inc.](https://Resplix.com)
+**Storefront** is open source under the **Apache 2.0** license, developed and maintained by [Resplix, Inc.](https://resplix.com)
 
 When you use Storefront:
 - ✅ You can use it freely (personal, commercial, proprietary)
@@ -493,8 +494,8 @@ When you use Storefront:
 
 ## Support
 
-- **Issues:** [GitHub Issues](https://github.com/Resplix/storefront/issues)
-- **Discussions:** [GitHub Discussions](https://github.com/Resplix/storefront/discussions)
+- **Issues:** [GitHub Issues](https://github.com/resplix/storefront/issues)
+- **Discussions:** [GitHub Discussions](https://github.com/resplix/storefront/discussions)
 - **Email:** eng@Resplix.com
 
 ---
