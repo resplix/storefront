@@ -224,6 +224,21 @@ pub trait StorageProvider: Send + Sync {
         Ok(results)
     }
 
+    /// Stream an object as a series of byte ranges for parallel processing.
+    /// 
+    /// This is useful for:
+    /// - Parallel chunk processing across multiple workers
+    /// - Streaming large manifests to multiple nodes
+    async fn stream_ranges(
+        &self,
+        path: &str,
+        chunk_size: u64,
+    ) -> Result<Box<dyn AsyncRangeStream + Send + Unpin>> {
+        Err(Error::Provider(format!(
+            "provider does not support range streaming for {}",
+            path
+        )))
+    }
 
     /// Download data from the specified path.
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
