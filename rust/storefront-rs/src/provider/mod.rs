@@ -240,6 +240,26 @@ pub trait StorageProvider: Send + Sync {
         )))
     }
 
+    /// Upload an object with byte-range support (for out-of-order restores).
+    /// 
+    /// # Important
+    /// This is NOT part of standard S3 API. It's an extension for systems
+    /// that support partial object overwrites (some S3-compatible systems like Dell ECS).
+    /// 
+    /// # Use Case
+    /// Parallel physical restore where workers write to pre-allocated file offsets.
+    async fn upload_range(
+        &self,
+        path: &str,
+        range: ByteRange,
+        data: Bytes,
+    ) -> Result<()> {
+        Err(Error::Provider(format!(
+            "provider does not support range upload for {}",
+            path
+        )))
+    }
+
     /// Download data from the specified path.
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>>;
 
