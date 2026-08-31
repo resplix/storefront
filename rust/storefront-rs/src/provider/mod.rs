@@ -54,6 +54,18 @@ pub enum ProviderClass {
     Local,
 }
 
+#[async_trait]
+pub trait AsyncRangeStream: Send + Sync {
+    /// Get the next chunk of data as a byte range.
+    async fn next_chunk(&mut self) -> Result<Option<RangeData>>;
+    
+    /// Get total size if known.
+    fn total_size(&self) -> Option<u64>;
+    
+    /// Get number of chunks if known.
+    fn chunk_count(&self) -> Option<u64>;
+}
+
 /// Represents a byte range within an object
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByteRange {
