@@ -93,6 +93,17 @@ pub struct RangeData {
     pub data: Bytes,
 }
 
+/// Metadata for an object including size and checksums
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ObjectMetadata {
+    pub size: u64,
+    pub etag: Option<String>,
+    pub last_modified: Option<chrono::DateTime<chrono::Utc>>,
+    pub content_type: Option<String>,
+    pub storage_class: Option<String>,
+    pub checksum: Option<ChecksumInfo>,
+}
+
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderCapabilities {
