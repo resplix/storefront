@@ -269,6 +269,12 @@ impl StorageProvider for LocalProvider {
             restore_supported: false,
             presign_supported: false,
             multipart_upload: true,
+            range_fetch_supported: true,
+            batch_range_fetch_supported: false,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: None,
+            max_batch_ranges: None,
         })
     }
 
