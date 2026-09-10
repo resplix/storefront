@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::error::{Error, Result};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata as OtherObjectMetadata, RestoreStatus};
+use crate::lifecycle::{CopyRequest, ObjectInfo, RestoreStatus};
 use bytes::Bytes;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,16 +106,11 @@ pub struct RangeData {
     pub data: Bytes,
 }
 
-/// Metadata for an object including size and checksums
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ObjectMetadata {
-    pub size: u64,
-    pub etag: Option<String>,
-    pub last_modified: Option<chrono::DateTime<chrono::Utc>>,
-    pub content_type: Option<String>,
-    pub storage_class: Option<String>,
-    pub checksum: Option<ChecksumInfo>,
-}
+/// Metadata for an object including size and checksums.
+///
+/// Keep this as a type alias to the lifecycle metadata model so the provider trait
+/// and the lifecycle service share a single concrete type without breaking the public API.
+pub type ObjectMetadata = crate::lifecycle::ObjectMetadata;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChecksumInfo {
