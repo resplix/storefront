@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::error::{Error, Result};
-use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
+use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata as OtherObjectMetadata, RestoreStatus};
 use bytes::Bytes;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
