@@ -9,7 +9,7 @@ Be respectful, inclusive, and professional in all interactions.
 ## Getting Started
 
 1. Fork the repository
-2. Clone locally: `git clone https://github.com/Resplix/storefront.git`
+2. Clone locally: `git clone https://github.com/resplix/storefront.git`
 3. Create a feature branch: `git checkout -b feature/my-feature`
 4. Make your changes
 5. Commit with clear messages: `git commit -am 'Add feature: X'`
