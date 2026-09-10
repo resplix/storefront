@@ -10,7 +10,7 @@ pub mod lifecycle;
 pub mod path;
 pub mod pipeline;
 pub mod presign;
-pub mod provider;
+pub mod providers;
 
 pub use client::Client;
 pub use config::Config;
@@ -26,7 +26,7 @@ pub use pipeline::{
     MultipartSink, MultipartUploadId,
 };
 pub use presign::PresignedUrl;
-pub use provider::{ProviderCapabilities, ProviderClass};
+pub use providers::{ProviderCapabilities, ProviderClass};
 
 // Re-export core types so downstream consumers can reach them directly.
 pub use storefront_core;
