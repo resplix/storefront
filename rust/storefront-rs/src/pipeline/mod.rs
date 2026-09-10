@@ -60,12 +60,12 @@ pub trait MultipartSink: Send + Sync {
 /// It opens a `tokio::io::duplex` pipe and calls the provider's `upload` 
 /// method in a background task.
 pub struct MonolithicSinkAdapter {
-    provider: Arc<dyn crate::provider::StorageProvider>,
+    provider: Arc<dyn crate::providers::StorageProvider>,
     active_uploads: DashMap<String, tokio::io::DuplexStream>,
 }
 
 impl MonolithicSinkAdapter {
-    pub fn new(provider: Arc<dyn crate::provider::StorageProvider>) -> Self {
+    pub fn new(provider: Arc<dyn crate::providers::StorageProvider>) -> Self {
         Self {
             provider,
             active_uploads: DashMap::new(),

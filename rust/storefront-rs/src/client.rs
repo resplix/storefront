@@ -6,17 +6,17 @@ use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, RestoreStatus};
 use crate::path::{Category, DefaultResolver, PathResolver};
 use crate::pipeline::BroadcastTarget;
 use crate::presign::PresignedUrl;
-use crate::provider::{
+use crate::providers::{
     AzureProvider, AzureProviderOptions, B2Provider, GCSProvider, GcsNativeProvider,
     GcsNativeProviderOptions, LocalProvider, MinioProvider, ProviderCapabilities, R2Provider,
     S3Provider, S3ProviderOptions, SpacesProvider, StorageProvider, WasabiProvider,
 };
 #[cfg(feature = "drive")]
-pub use crate::provider::{DriveProvider, DriveProviderOptions};
+pub use crate::providers::{DriveProvider, DriveProviderOptions};
 #[cfg(feature = "dropbox")]
-pub use crate::provider::{DropboxProvider, DropboxProviderOptions};
+pub use crate::providers::{DropboxProvider, DropboxProviderOptions};
 #[cfg(feature = "onedrive")]
-pub use crate::provider::{OneDriveProvider, OneDriveProviderOptions};
+pub use crate::providers::{OneDriveProvider, OneDriveProviderOptions};
 use std::sync::Arc;
 use tokio::io::AsyncRead;
 
