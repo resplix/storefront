@@ -11,6 +11,9 @@ use chrono::{DateTime, Utc};
 use google_cloud_storage::client::{Storage, StorageControl};
 use google_cloud_storage::model::Object;
 use tokio::io::{AsyncRead, AsyncReadExt};
+use bytes::Bytes;
+use futures::StreamExt;
+use google_cloud_storage::model_ext::ReadRange;
 
 use crate::error::{Error, Result};
 use crate::lifecycle::{CopyRequest, ObjectInfo, ObjectMetadata, StorageTier};
@@ -150,6 +153,34 @@ impl StorageProvider for GcsNativeProvider {
             .map_err(|e| Error::Provider(format!("gcs upload (multi) failed: {e}")))?;
 
         Ok(path.to_string())
+    }
+
+        async fn fetch_range(
+        &self,
+        path: &str,
+        range: crate::providers::ByteRange,
+    ) -> Result<Bytes> {
+        // Create a type-safe read range: start offset, and length
+        let read_range = ReadRange::segment(range.start, range.end - range.start);
+
+        let response = self.client
+            .read_object(&format!("projects/_/buckets/{}", self.bucket), path)
+            .set_read_range(read_range)
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("range fetch failed: {}", err)))?;
+
+        // Collect the streamed chunks into a single Bytes buffer
+        let mut reader = response;
+        let mut data = Vec::new();
+        
+        while let Some(chunk) = reader.next().await.transpose()
+            .map_err(|err| Error::Provider(format!("range body read failed: {}", err)))? 
+        {
+            data.extend_from_slice(&chunk);
+        }
+
+        Ok(Bytes::from(data))
     }
 
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
@@ -308,6 +339,12 @@ impl StorageProvider for GcsNativeProvider {
             restore_supported: false,
             presign_supported: false,
             multipart_upload: true,
+            range_fetch_supported: true,
+            batch_range_fetch_supported: false,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: None,
+            max_batch_ranges: None,
         })
     }
 
