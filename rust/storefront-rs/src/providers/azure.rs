@@ -29,6 +29,9 @@ use crate::lifecycle::{
 };
 use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
+use bytes::Bytes;
+use azure_storage_blob::models::HttpRange;
+
 
 /// The credential type returned by DeveloperToolsCredential::new().
 type AzureCredential = Arc<DeveloperToolsCredential>;
@@ -167,6 +170,28 @@ impl StorageProvider for AzureProvider {
         self.upload(path, data, None).await
     }
 
+    async fn fetch_range(
+        &self,
+        path: &str,
+        range: crate::providers::ByteRange,
+    ) -> Result<Bytes> {
+        // Construct the byte range (offset, length)
+        let http_range = HttpRange::new(range.start, range.end - range.start);
+
+        let response = self.client
+            .download(Some(http_range))
+            .await
+            .map_err(|err| Error::Provider(format!("range fetch failed: {}", err)))?;
+
+        let data = response
+            .into_body()
+            .collect_bytes()
+            .await
+            .map_err(|err| Error::Provider(format!("range body read failed: {}", err)))?;
+
+        Ok(data)
+    }
+
     async fn download(&self, path: &str) -> Result<Box<dyn AsyncRead + Send + Unpin>> {
         let response = self
             .current_blob_client(path)?
@@ -298,6 +323,12 @@ impl StorageProvider for AzureProvider {
             restore_supported: true,
             presign_supported: false,
             multipart_upload: true,
+            range_fetch_supported: true,
+            batch_range_fetch_supported: false,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: None,
+            max_batch_ranges: None,
         })
     }
 
