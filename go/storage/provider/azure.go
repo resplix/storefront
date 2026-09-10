@@ -257,7 +257,7 @@ func (p *AzureProvider) Download(ctx context.Context, path string) (io.ReadClose
 	// if err != nil {
 	// 	return nil, fmt.Errorf("failed to read azure blob body: %w", err)
 	// }
-	pr,pw := io.Pipe()
+	pr, pw := io.Pipe()
 	go func() {
 		defer pw.Close()
 		_, err := io.Copy(pw, reader)
@@ -266,6 +266,14 @@ func (p *AzureProvider) Download(ctx context.Context, path string) (io.ReadClose
 		}
 	}()
 	return io.NopCloser(pr), nil
+}
+
+func (p *AzureProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return nil, fmt.Errorf("azure provider does not support byte-range downloads for %s", strings.TrimPrefix(path, "/"))
+}
+
+func (p *AzureProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return nil, fmt.Errorf("azure provider does not support batch byte-range downloads for %s", strings.TrimPrefix(path, "/"))
 }
 
 func (p *AzureProvider) Delete(ctx context.Context, path string) error {
@@ -397,15 +405,19 @@ func (p *AzureProvider) Copy(ctx context.Context, request CopyRequest) error {
 
 func (p *AzureProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassAzureNative,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    true,
-		RestoreSupported: true,
-		PresignSupported: false,
-		MultipartUpload:  false,
+		Class:                       ProviderClassAzureNative,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               true,
+		RestoreSupported:            true,
+		PresignSupported:            false,
+		MultipartUpload:             false,
+		RangeFetchSupported:         false,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 
@@ -466,7 +478,7 @@ func (p *AzureProvider) Begin(ctx context.Context, path string) (*MultipartUploa
 func (p *AzureProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
 	// Generate a block ID. Must be base64 encoded and same length for all blocks in a blob.
 	blockID := base64EncodeBlockID(partNumber)
-	
+
 	client := p.blockBlobClient(p.container, uploadID.Path)
 	_, err := client.StageBlock(ctx, blockID, streaming.NopCloser(bytes.NewReader(data)), nil)
 	if err != nil {
@@ -494,7 +506,7 @@ func (p *AzureProvider) Commit(ctx context.Context, uploadID *MultipartUploadID,
 	return nil
 }
 
-// Abort is a no-op for Azure as staged blocks expire automatically, 
+// Abort is a no-op for Azure as staged blocks expire automatically,
 // but we implement it to satisfy the interface.
 func (p *AzureProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
 	return nil

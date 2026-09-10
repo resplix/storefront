@@ -20,7 +20,6 @@ type DigitalOceanSpacesConfig struct {
 	Endpoint  string
 }
 
-
 func NewSpacesProvider(bucket string, cfg DigitalOceanSpacesConfig) (*SpacesProvider, error) {
 	if cfg.Endpoint == "" {
 		cfg.Endpoint = fmt.Sprintf("https://%s.digitaloceanspaces.com", cfg.Region)
@@ -70,15 +69,19 @@ func (p *SpacesProvider) Copy(ctx context.Context, request CopyRequest) error {
 }
 func (p *SpacesProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassS3Compatible,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassS3Compatible,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 func (p *SpacesProvider) Restore(ctx context.Context, path string) (*RestoreStatus, error) {
@@ -100,4 +103,3 @@ func (p *SpacesProvider) Commit(ctx context.Context, uploadID *MultipartUploadID
 func (p *SpacesProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
 	return p.inner.Abort(ctx, uploadID)
 }
-

@@ -92,6 +92,14 @@ func (p *GCSNativeProvider) Download(ctx context.Context, path string) (io.ReadC
 	return io.NopCloser(r), nil
 }
 
+func (p *GCSNativeProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return nil, fmt.Errorf("gcs native provider does not support byte-range downloads for %s", strings.TrimPrefix(path, "/"))
+}
+
+func (p *GCSNativeProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return nil, fmt.Errorf("gcs native provider does not support batch byte-range downloads for %s", strings.TrimPrefix(path, "/"))
+}
+
 func (p *GCSNativeProvider) Delete(ctx context.Context, path string) error {
 	err := p.object(path).Delete(ctx)
 	if errors.Is(err, gcs_storage.ErrObjectNotExist) {
@@ -186,15 +194,19 @@ func (p *GCSNativeProvider) Copy(ctx context.Context, request CopyRequest) error
 
 func (p *GCSNativeProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassGCSNative,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    true,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassGCSNative,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               true,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         false,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 
@@ -242,7 +254,7 @@ func (p *GCSNativeProvider) Begin(ctx context.Context, path string) (*MultipartU
 func (p *GCSNativeProvider) UploadPart(ctx context.Context, uploadID *MultipartUploadID, partNumber int32, data []byte) (*MultipartPart, error) {
 	partPath := fmt.Sprintf("%s.part.%s.%d", uploadID.Path, uploadID.UploadID, partNumber)
 	obj := p.client.Bucket(p.bucket).Object(partPath)
-	
+
 	w := obj.NewWriter(ctx)
 	if _, err := w.Write(data); err != nil {
 		_ = w.Close()
@@ -271,12 +283,12 @@ func (p *GCSNativeProvider) Commit(ctx context.Context, uploadID *MultipartUploa
 	})
 
 	dst := p.client.Bucket(p.bucket).Object(uploadID.Path)
-	
+
 	// GCS Compose supports up to 32 source objects.
 	// For simplicity, we assume <= 32 parts for now, or we can implement recursion.
 	// Given typical chunk sizes (5MB), 32 parts = 160MB.
 	// For a production library, we should handle > 32.
-	
+
 	var sources []*gcs_storage.ObjectHandle
 	for _, part := range parts {
 		partPath := fmt.Sprintf("%s.part.%s.%d", uploadID.Path, uploadID.UploadID, part.PartNumber)
@@ -309,13 +321,13 @@ func (p *GCSNativeProvider) recursiveCompose(ctx context.Context, dst *gcs_stora
 			if end > len(sources) {
 				end = len(sources)
 			}
-			
+
 			chunk := sources[i:end]
 			if len(chunk) == 1 {
 				nextSources = append(nextSources, chunk[0])
 				continue
 			}
-			
+
 			// Intermediate composition
 			tempName := fmt.Sprintf("%s.tmp.%d.%d", dst.ObjectName(), time.Now().UnixNano(), i)
 			tempObj := p.client.Bucket(p.bucket).Object(tempName)
@@ -324,7 +336,7 @@ func (p *GCSNativeProvider) recursiveCompose(ctx context.Context, dst *gcs_stora
 				return err
 			}
 			nextSources = append(nextSources, tempObj)
-			
+
 			// Clean up chunk
 			for _, src := range chunk {
 				_ = src.Delete(ctx)

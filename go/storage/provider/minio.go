@@ -20,7 +20,6 @@ type MinioConfig struct {
 	Endpoint  string
 }
 
-
 func NewMinioProvider(bucket string, cfg MinioConfig) (*MinioProvider, error) {
 	if cfg.Endpoint == "" {
 		return nil, fmt.Errorf("minio requires an explicit endpoint")
@@ -74,15 +73,19 @@ func (p *MinioProvider) Copy(ctx context.Context, request CopyRequest) error {
 }
 func (p *MinioProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassS3Compatible,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassS3Compatible,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 func (p *MinioProvider) Restore(ctx context.Context, path string) (*RestoreStatus, error) {
@@ -104,4 +107,3 @@ func (p *MinioProvider) Commit(ctx context.Context, uploadID *MultipartUploadID,
 func (p *MinioProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
 	return p.inner.Abort(ctx, uploadID)
 }
-

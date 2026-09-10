@@ -69,15 +69,19 @@ func (p *WasabiProvider) Copy(ctx context.Context, request CopyRequest) error {
 }
 func (p *WasabiProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassS3Compatible,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassS3Compatible,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 func (p *WasabiProvider) Restore(ctx context.Context, path string) (*RestoreStatus, error) {
@@ -99,4 +103,3 @@ func (p *WasabiProvider) Commit(ctx context.Context, uploadID *MultipartUploadID
 func (p *WasabiProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
 	return p.inner.Abort(ctx, uploadID)
 }
-

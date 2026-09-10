@@ -29,7 +29,7 @@ func NewDropboxProvider(token string) *DropboxProvider {
 func (p *DropboxProvider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
 	path = normalizeDropboxPath(path)
 	arg := files.NewUploadArg(path)
-	
+
 	res, err := p.client.Upload(arg, data)
 	if err != nil {
 		return "", fmt.Errorf("dropbox upload failed: %w", err)
@@ -41,7 +41,7 @@ func (p *DropboxProvider) Upload(ctx context.Context, path string, data io.Reade
 func (p *DropboxProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	path = normalizeDropboxPath(path)
 	arg := files.NewDownloadArg(path)
-	
+
 	_, content, err := p.client.Download(arg)
 	if err != nil {
 		return nil, fmt.Errorf("dropbox download failed: %w", err)
@@ -51,10 +51,18 @@ func (p *DropboxProvider) Download(ctx context.Context, path string) (io.ReadClo
 	return io.NopCloser(content), nil
 }
 
+func (p *DropboxProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return nil, fmt.Errorf("dropbox provider does not support byte-range downloads for %s", normalizeDropboxPath(path))
+}
+
+func (p *DropboxProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return nil, fmt.Errorf("dropbox provider does not support batch byte-range downloads for %s", normalizeDropboxPath(path))
+}
+
 func (p *DropboxProvider) Delete(ctx context.Context, path string) error {
 	path = normalizeDropboxPath(path)
 	arg := files.NewDeleteArg(path)
-	
+
 	_, err := p.client.DeleteV2(arg)
 	if err != nil {
 		return fmt.Errorf("dropbox delete failed: %w", err)
@@ -65,7 +73,7 @@ func (p *DropboxProvider) Delete(ctx context.Context, path string) error {
 func (p *DropboxProvider) Exists(ctx context.Context, path string) (bool, error) {
 	path = normalizeDropboxPath(path)
 	arg := files.NewGetMetadataArg(path)
-	
+
 	_, err := p.client.GetMetadata(arg)
 	if err != nil {
 		// Check if it's a not found error
@@ -79,7 +87,7 @@ func (p *DropboxProvider) List(ctx context.Context, prefix string) ([]ObjectInfo
 	if path == "/" {
 		path = ""
 	}
-	
+
 	arg := files.NewListFolderArg(path)
 	res, err := p.client.ListFolder(arg)
 	if err != nil {
@@ -105,7 +113,7 @@ func (p *DropboxProvider) List(ctx context.Context, prefix string) ([]ObjectInfo
 func (p *DropboxProvider) Stat(ctx context.Context, path string) (*ObjectMetadata, error) {
 	path = normalizeDropboxPath(path)
 	arg := files.NewGetMetadataArg(path)
-	
+
 	res, err := p.client.GetMetadata(arg)
 	if err != nil {
 		return nil, fmt.Errorf("dropbox stat failed: %w", err)
@@ -136,15 +144,19 @@ func (p *DropboxProvider) Copy(ctx context.Context, request CopyRequest) error {
 
 func (p *DropboxProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassConsumer,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  false,
+		Class:                       ProviderClassConsumer,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             false,
+		RangeFetchSupported:         false,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 
@@ -156,7 +168,7 @@ func (p *DropboxProvider) PresignURL(ctx context.Context, path, method string, e
 	if strings.ToUpper(method) != "GET" {
 		return nil, fmt.Errorf("dropbox only supports presigned GET URLs (temporary links)")
 	}
-	
+
 	path = normalizeDropboxPath(path)
 	arg := files.NewGetTemporaryLinkArg(path)
 	res, err := p.client.GetTemporaryLink(arg)
@@ -167,7 +179,7 @@ func (p *DropboxProvider) PresignURL(ctx context.Context, path, method string, e
 	return &PresignedURL{
 		URL:    res.Link,
 		Method: "GET",
-		// Dropbox doesn't provide exact expiration for temporary links in this API call, 
+		// Dropbox doesn't provide exact expiration for temporary links in this API call,
 		// but they usually last 4 hours.
 		ExpiresAt: time.Now().Add(4 * time.Hour),
 	}, nil

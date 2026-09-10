@@ -19,7 +19,7 @@ type DriveProvider struct {
 }
 
 type GoogleDriveConfig struct {
-	AccessToken string
+	AccessToken  string
 	RootFolderID string
 }
 
@@ -60,7 +60,7 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func (p *DriveProvider) Upload(ctx context.Context, path string, data io.Reader) (string, error) {
 	filename := filepathBase(path)
-	
+
 	// Create file metadata
 	f := &drive.File{
 		Name:    filename,
@@ -85,6 +85,14 @@ func (p *DriveProvider) Download(ctx context.Context, path string) (io.ReadClose
 	defer res.Body.Close()
 
 	return res.Body, nil
+}
+
+func (p *DriveProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return nil, fmt.Errorf("drive provider does not support byte-range downloads for %s", path)
+}
+
+func (p *DriveProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return nil, fmt.Errorf("drive provider does not support batch byte-range downloads for %s", path)
 }
 
 func (p *DriveProvider) Delete(ctx context.Context, path string) error {
@@ -157,15 +165,19 @@ func (p *DriveProvider) Copy(ctx context.Context, request CopyRequest) error {
 
 func (p *DriveProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassConsumer,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    false,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: false,
-		MultipartUpload:  false,
+		Class:                       ProviderClassConsumer,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               false,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            false,
+		MultipartUpload:             false,
+		RangeFetchSupported:         false,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 

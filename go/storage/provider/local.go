@@ -51,6 +51,53 @@ func (p *LocalProvider) Download(ctx context.Context, path string) (io.ReadClose
 	return os.Open(p.resolve(path))
 }
 
+func (p *LocalProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	if start < 0 || end < start {
+		return nil, fmt.Errorf("invalid local range request: start=%d end=%d", start, end)
+	}
+
+	file, err := os.Open(p.resolve(path))
+	if err != nil {
+		return nil, err
+	}
+
+	length := end - start + 1
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return &sectionReadCloser{Reader: io.NewSectionReader(file, start, length), Closer: file}, nil
+}
+
+func (p *LocalProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	if len(ranges) == 0 {
+		return nil, nil
+	}
+
+	out := make([]RangeData, 0, len(ranges))
+	for _, r := range ranges {
+		body, err := p.DownloadRange(ctx, path, r.Start, r.End)
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(body)
+		if err != nil {
+			_ = body.Close()
+			return nil, fmt.Errorf("failed to read ranged local object body: %w", err)
+		}
+		if err := body.Close(); err != nil {
+			return nil, fmt.Errorf("failed to close range reader: %w", err)
+		}
+		out = append(out, RangeData{Range: r, Data: data})
+	}
+	return out, nil
+}
+
+type sectionReadCloser struct {
+	io.Reader
+	io.Closer
+}
+
 func (p *LocalProvider) Delete(ctx context.Context, path string) error {
 	err := os.Remove(p.resolve(path))
 	if os.IsNotExist(err) {
@@ -152,15 +199,19 @@ func (p *LocalProvider) Copy(ctx context.Context, request CopyRequest) error {
 
 func (p *LocalProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassLocal,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: false,
-		MultipartUpload:  true,
+		Class:                       ProviderClassLocal,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            false,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 

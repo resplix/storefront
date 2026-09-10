@@ -14,13 +14,13 @@ type R2Provider struct {
 
 // R2Config holds configuration for the R2 provider.
 type R2Config struct {
-	Bucket     string
-	Endpoint   string
-	AccountID  string
-	AccessKey  string
-	SecretKey  string
-	IsEU       bool
-	IsFedRAMP  bool
+	Bucket    string
+	Endpoint  string
+	AccountID string
+	AccessKey string
+	SecretKey string
+	IsEU      bool
+	IsFedRAMP bool
 }
 
 // NewR2Provider creates a new R2 provider backed by the shared S3 implementation.
@@ -90,15 +90,19 @@ func (p *R2Provider) Copy(ctx context.Context, request CopyRequest) error {
 
 func (p *R2Provider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassS3Compatible,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassS3Compatible,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 
@@ -122,4 +126,3 @@ func (p *R2Provider) Commit(ctx context.Context, uploadID *MultipartUploadID, pa
 func (p *R2Provider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
 	return p.inner.Abort(ctx, uploadID)
 }
-

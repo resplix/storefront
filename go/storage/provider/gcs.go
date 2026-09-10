@@ -80,15 +80,19 @@ func (p *GCSProvider) Copy(ctx context.Context, request CopyRequest) error {
 
 func (p *GCSProvider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassS3Compatible,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    false,
-		RestoreSupported: false,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassS3Compatible,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               false,
+		RestoreSupported:            false,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 
@@ -112,4 +116,3 @@ func (p *GCSProvider) Commit(ctx context.Context, uploadID *MultipartUploadID, p
 func (p *GCSProvider) Abort(ctx context.Context, uploadID *MultipartUploadID) error {
 	return p.inner.Abort(ctx, uploadID)
 }
-
