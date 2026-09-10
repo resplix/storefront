@@ -329,3 +329,34 @@ pub trait StorageProvider: Send + Sync {
         None
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{ByteRange, ProviderCapabilities, ProviderClass};
+
+    #[test]
+    fn range_capability_contract_tracks_support() {
+        let caps = ProviderCapabilities {
+            class: ProviderClass::S3Compatible,
+            list_supported: true,
+            stat_supported: true,
+            copy_supported: true,
+            delete_supported: true,
+            native_tiering: true,
+            restore_supported: true,
+            presign_supported: true,
+            multipart_upload: true,
+            range_fetch_supported: true,
+            batch_range_fetch_supported: true,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: Some(64 * 1024 * 1024),
+            max_batch_ranges: Some(32),
+        };
+
+        assert!(caps.range_fetch_supported);
+        assert!(caps.batch_range_fetch_supported);
+        assert!(!caps.parallel_range_fetch_supported);
+        assert_eq!(ByteRange::new(10, 20).length(), 11);
+    }
+}
