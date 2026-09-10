@@ -197,7 +197,7 @@ pub trait StorageProvider: Send + Sync {
     async fn fetch_range(
         &self,
         path: &str,
-        range: ByteRange,
+        _range: ByteRange,
     ) -> Result<Bytes> {
         Err(Error::Provider(format!(
             "provider does not support range fetch for {}",
@@ -240,7 +240,7 @@ pub trait StorageProvider: Send + Sync {
     async fn stream_ranges(
         &self,
         path: &str,
-        chunk_size: u64,
+        _chunk_size: u64,
     ) -> Result<Box<dyn AsyncRangeStream + Send + Unpin>> {
         Err(Error::Provider(format!(
             "provider does not support range streaming for {}",
@@ -259,8 +259,8 @@ pub trait StorageProvider: Send + Sync {
     async fn upload_range(
         &self,
         path: &str,
-        range: ByteRange,
-        data: Bytes,
+        _range: ByteRange,
+        _data: Bytes,
     ) -> Result<()> {
         Err(Error::Provider(format!(
             "provider does not support range upload for {}",
