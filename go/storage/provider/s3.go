@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -184,10 +184,6 @@ func (p *S3Provider) Download(ctx context.Context, path string) (io.ReadCloser, 
 	}
 	defer result.Body.Close()
 
-	// data, err := io.ReadAll(result.Body)
-	// if err != nil {
-	// 	return nil, fmt.Errorf("failed to read object body: %w", err)
-	// }
 	pr, pw := io.Pipe()
 	go func() {
 		defer pw.Close()
@@ -197,6 +193,56 @@ func (p *S3Provider) Download(ctx context.Context, path string) (io.ReadCloser, 
 		}
 	}()
 	return io.NopCloser(pr), nil
+}
+
+func (p *S3Provider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	if start < 0 || end < start {
+		return nil, fmt.Errorf("invalid s3 range request: start=%d end=%d", start, end)
+	}
+
+	path = normalizePath(path)
+	result, err := p.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(p.bucket),
+		Key:    aws.String(path),
+		Range:  aws.String(fmt.Sprintf("bytes=%d-%d", start, end)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to download range from s3: %w", err)
+	}
+
+	pr, pw := io.Pipe()
+	go func() {
+		defer pw.Close()
+		defer result.Body.Close()
+		_, err = io.Copy(pw, result.Body)
+		if err != nil {
+			pw.CloseWithError(fmt.Errorf("failed to read ranged object body: %w", err))
+		}
+	}()
+	return io.NopCloser(pr), nil
+}
+
+func (p *S3Provider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	if len(ranges) == 0 {
+		return nil, nil
+	}
+
+	out := make([]RangeData, 0, len(ranges))
+	for _, r := range ranges {
+		body, err := p.DownloadRange(ctx, path, r.Start, r.End)
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read ranged object body: %w", err)
+		}
+		if err := body.Close(); err != nil {
+			return nil, fmt.Errorf("failed to close range reader: %w", err)
+		}
+		out = append(out, RangeData{Range: r, Data: data})
+	}
+	return out, nil
 }
 
 // Delete removes data from S3.
@@ -319,15 +365,19 @@ func (p *S3Provider) Copy(ctx context.Context, request CopyRequest) error {
 // Capabilities reports the provider lifecycle surface.
 func (p *S3Provider) Capabilities(ctx context.Context) (ProviderCapabilities, error) {
 	return ProviderCapabilities{
-		Class:            ProviderClassS3Compatible,
-		ListSupported:    true,
-		StatSupported:    true,
-		CopySupported:    true,
-		DeleteSupported:  true,
-		NativeTiering:    true,
-		RestoreSupported: true,
-		PresignSupported: true,
-		MultipartUpload:  true,
+		Class:                       ProviderClassS3Compatible,
+		ListSupported:               true,
+		StatSupported:               true,
+		CopySupported:               true,
+		DeleteSupported:             true,
+		NativeTiering:               true,
+		RestoreSupported:            true,
+		PresignSupported:            true,
+		MultipartUpload:             true,
+		RangeFetchSupported:         true,
+		BatchRangeFetchSupported:    false,
+		ParallelRangeFetchSupported: false,
+		RangeUploadSupported:        false,
 	}, nil
 }
 
@@ -488,4 +538,3 @@ func (p *S3Provider) Abort(ctx context.Context, uploadID *MultipartUploadID) err
 	}
 	return nil
 }
-
