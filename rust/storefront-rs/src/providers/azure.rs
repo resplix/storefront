@@ -1,14 +1,23 @@
-/// Azure Blob Storage native provider (azure_storage_blob 0.10.1, azure_identity 0.33.0).
+/// Azure Blob Storage native provider (azure_storage_blob 1.1.0, azure_identity 1.0.0).
 ///
-/// Uses the official Azure SDK with per-request clients:
+/// Uses the official Azure SDK v1.x with per-request clients:
 /// - `BlobClient`: single-blob operations (upload, download, delete, get_properties, set_tier)
 /// - `BlockBlobClient`: block-level operations (stage_block, commit_block_list)
 /// - `BlobContainerClient`: container-level listing
+///
+/// SDK v1.x notes:
+/// - Client constructors take a fully-qualified `Url` (container + blob baked in),
+///   a `Option<Arc<dyn TokenCredential>>`, and an options struct.
+/// - Range downloads use the typed `HttpRange` (not a raw `bytes=start-end` string).
+/// - Response bodies are accessed via `.body` (not `.into_body()`).
+/// - `upload()` takes only `(body, options)` — overwrite and content-length are
+///   configured via `BlobClientUploadOptions`, and the body carries its own length.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use azure_core::http::RequestContent;
+use azure_core::credentials::TokenCredential;
+use azure_core::http::{RequestContent, Url};
 use azure_identity::DeveloperToolsCredential;
 use azure_storage_blob::{
     BlobClient, BlobClientOptions, BlobContainerClient, BlobContainerClientOptions,
@@ -18,7 +27,7 @@ use azure_storage_blob::models::{
     AccessTier, BlobClientGetPropertiesResultHeaders,
     BlobClientSetTierOptions, RehydratePriority,
     BlockBlobClientStageBlockOptions, BlockBlobClientCommitBlockListOptions,
-    BlockLookupList,
+    BlockLookupList, HttpRange,
 };
 use chrono::{DateTime, Utc};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -30,10 +39,11 @@ use crate::lifecycle::{
 use crate::pipeline::{MultipartSink, MultipartUploadId, MultipartPart};
 use super::{ProviderCapabilities, ProviderClass, StorageProvider};
 use bytes::Bytes;
-use azure_storage_blob::models::HttpRange;
 
 
-/// The credential type returned by DeveloperToolsCredential::new().
+/// The concrete credential type returned by `DeveloperToolsCredential::new()`.
+/// Cloned cheaply into per-request clients; coerced to `Arc<dyn TokenCredential>`
+/// at the SDK boundary.
 type AzureCredential = Arc<DeveloperToolsCredential>;
 
 #[derive(Debug, Clone)]
@@ -62,7 +72,7 @@ impl AzureProvider {
             }
         };
 
-        // azure_identity 0.33.0: DeveloperToolsCredential::new(None) returns Result<Arc<Self>>.
+        // azure_identity 1.0: `DeveloperToolsCredential::new(None)` returns `Result<Arc<Self>>`.
         let credential =
             DeveloperToolsCredential::new(None)
                 .map_err(|e| Error::Config(format!("azure credential init failed: {e}")))?;
@@ -70,34 +80,62 @@ impl AzureProvider {
         Ok(Self { endpoint, container: opts.container, credential })
     }
 
+    /// Parse the account-level endpoint into a `Url`.
+    /// Used as a base for building blob and container URLs.
+    fn endpoint_url(&self) -> Result<Url> {
+        Url::parse(&self.endpoint)
+            .map_err(|e| Error::Config(format!("invalid azure endpoint '{}': {e}", self.endpoint)))
+    }
+
+    /// Coerce the concrete credential into the trait object the v1.x constructors expect.
+    fn token_credential(&self) -> Arc<dyn TokenCredential> {
+        self.credential.clone() as Arc<dyn TokenCredential>
+    }
+
+    /// Build and parse the full blob URL: `{endpoint}/{container}/{path}`.
+    fn blob_endpoint_url(&self, container: &str, path: &str) -> Result<Url> {
+        let full = self.blob_url(container, path);
+        Url::parse(&full)
+            .map_err(|e| Error::Config(format!("invalid azure blob url '{full}': {e}")))
+    }
+
+    /// Build and parse the container URL: `{endpoint}/{container}`.
+    fn container_endpoint_url(&self, container: &str) -> Result<Url> {
+        let full = format!("{}/{}", self.endpoint.trim_end_matches('/'), container);
+        Url::parse(&full)
+            .map_err(|e| Error::Config(format!("invalid azure container url '{full}': {e}")))
+    }
+
+    /// Construct a `BlobClient` for a single blob.
+    /// v1.1.0: `new(endpoint: Url, credential: Option<Arc<dyn TokenCredential>>, options: Option<BlobClientOptions>)`
+    /// The container and blob name are part of the endpoint URL.
     fn blob_client(&self, container: &str, path: &str) -> Result<BlobClient> {
         BlobClient::new(
-            &self.endpoint,
-            container,
-            path,
-            Some(self.credential.clone()),
+            self.blob_endpoint_url(container, path)?,
+            Some(self.token_credential()),
             Some(BlobClientOptions::default()),
         )
         .map_err(|e| Error::Provider(format!("azure blob client init failed: {e}")))
     }
 
+    /// Construct a `BlockBlobClient` for block-level staging and commit.
+    /// v1.1.0: `new(endpoint: Url, credential: Option<Arc<dyn TokenCredential>>, options: Option<BlockBlobClientOptions>)`
     fn block_blob_client(&self, container: &str, path: &str) -> Result<BlockBlobClient> {
         BlockBlobClient::new(
-            &self.endpoint,
-            container,
-            path,
-            Some(self.credential.clone()),
+            self.blob_endpoint_url(container, path)?,
+            Some(self.token_credential()),
             Some(BlockBlobClientOptions::default()),
         )
         .map_err(|e| Error::Provider(format!("azure block blob client init failed: {e}")))
     }
 
+    /// Construct a `BlobContainerClient` for container-level listing.
+    /// v1.1.0: `new(endpoint: Url, credential: Option<Arc<dyn TokenCredential>>, options: Option<BlobContainerClientOptions>)`
     #[allow(dead_code)]
     fn container_client(&self, container: &str) -> Result<BlobContainerClient> {
         BlobContainerClient::new(
-            &self.endpoint,
-            container,
-            Some(self.credential.clone()),
+            self.container_endpoint_url(container)?,
+            Some(self.token_credential()),
             Some(BlobContainerClientOptions::default()),
         )
         .map_err(|e| Error::Provider(format!("azure container client init failed: {e}")))
@@ -111,6 +149,7 @@ impl AzureProvider {
         self.block_blob_client(&self.container, path)
     }
 
+    /// Compose the account endpoint, container, and blob path into a URL string.
     fn blob_url(&self, container: &str, path: &str) -> String {
         format!(
             "{}/{}/{}",
@@ -152,6 +191,9 @@ impl StorageProvider for AzureProvider {
             .await
             .map_err(|e| Error::Provider(format!("azure read failed: {e}")))?;
 
+        // v1.1.0: `upload(body, options)`. The body carries its own length;
+        // overwrite semantics are governed by `BlobClientUploadOptions`
+        // (defaults are suitable for our "replace on upload" behavior).
         self.current_blob_client(path)?
             .upload(RequestContent::from(buf), None)
             .await
@@ -175,17 +217,27 @@ impl StorageProvider for AzureProvider {
         path: &str,
         range: crate::providers::ByteRange,
     ) -> Result<Bytes> {
-        // Construct the byte range (offset, length)
-        let http_range = HttpRange::new(range.start, range.end - range.start);
+        let start = range.start as u64;
+        // `ByteRange.end` is exclusive; Azure's `HttpRange::new(offset, length)`
+        // wants an offset and a byte count.
+        let length = (range.end as u64).saturating_sub(start);
 
-        let response = self.client
-            .download(Some(http_range))
+        // v1.x: range is an `HttpRange`, not a raw `bytes=start-end` string.
+        let download_options = azure_storage_blob::models::BlobClientDownloadOptions {
+            range: Some(HttpRange::new(start, length)),
+            ..Default::default()
+        };
+
+        let response = self
+            .current_blob_client(path)?
+            .download(Some(download_options))
             .await
             .map_err(|err| Error::Provider(format!("range fetch failed: {}", err)))?;
 
+        // v1.x: the response body is a field, not an `into_body()` method.
         let data = response
-            .into_body()
-            .collect_bytes()
+            .body
+            .collect()
             .await
             .map_err(|err| Error::Provider(format!("range body read failed: {}", err)))?;
 
@@ -199,9 +251,9 @@ impl StorageProvider for AzureProvider {
             .await
             .map_err(|e| Error::Provider(format!("azure download failed: {e}")))?;
 
-        // into_body().collect() → bytes::Bytes in azure_core 0.33.x
+        // v1.x: `response.body.collect()` yields `bytes::Bytes`.
         let body: bytes::Bytes = response
-            .into_body()
+            .body
             .collect()
             .await
             .map_err(|e| Error::Provider(format!("azure body collect failed: {e}")))?;
@@ -422,6 +474,7 @@ impl MultipartSink for AzureProvider {
         let block_blob = self.current_block_blob_client(&upload_id.path)?;
 
         // Block IDs must be base64-encoded, consistent length, ≤64 bytes before encoding.
+        // The SDK handles base64 encoding internally, so we pass the raw bytes.
         let block_id_raw = format!("{:08}", part_number);
         let block_id_bytes = block_id_raw.as_bytes();
 
@@ -429,7 +482,7 @@ impl MultipartSink for AzureProvider {
         let content_length = data_vec.len() as u64;
         let body = RequestContent::from(data_vec);
 
-        // stage_block(block_id: &[u8], content_length: u64, body: RequestContent, options: Option<...>)
+        // v1.x: `stage_block(block_id, content_length, body, options)`.
         block_blob
             .stage_block(
                 block_id_bytes,
@@ -474,6 +527,8 @@ impl MultipartSink for AzureProvider {
             ..Default::default()
         };
 
+        // v1.x: `RequestContent::try_from` uses the same `typespec_client_core` version
+        // as the SDK, so the conversion compiles cleanly.
         let body = RequestContent::try_from(block_list)
             .map_err(|e| Error::Provider(format!("azure block list serialization failed: {e}")))?;
 
