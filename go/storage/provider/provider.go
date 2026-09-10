@@ -78,15 +78,21 @@ type RestoreStatus struct {
 
 // ProviderCapabilities captures the current provider surface.
 type ProviderCapabilities struct {
-	Class            ProviderClass `json:"class"`
-	ListSupported    bool          `json:"list_supported"`
-	StatSupported    bool          `json:"stat_supported"`
-	CopySupported    bool          `json:"copy_supported"`
-	DeleteSupported  bool          `json:"delete_supported"`
-	NativeTiering    bool          `json:"native_tiering"`
-	RestoreSupported bool          `json:"restore_supported"`
-	PresignSupported bool          `json:"presign_supported"`
-	MultipartUpload  bool          `json:"multipart_upload"`
+	Class                       ProviderClass `json:"class"`
+	ListSupported               bool          `json:"list_supported"`
+	StatSupported               bool          `json:"stat_supported"`
+	CopySupported               bool          `json:"copy_supported"`
+	DeleteSupported             bool          `json:"delete_supported"`
+	NativeTiering               bool          `json:"native_tiering"`
+	RestoreSupported            bool          `json:"restore_supported"`
+	PresignSupported            bool          `json:"presign_supported"`
+	MultipartUpload             bool          `json:"multipart_upload"`
+	RangeFetchSupported         bool          `json:"range_fetch_supported"`
+	BatchRangeFetchSupported    bool          `json:"batch_range_fetch_supported"`
+	ParallelRangeFetchSupported bool          `json:"parallel_range_fetch_supported"`
+	RangeUploadSupported        bool          `json:"range_upload_supported"`
+	MaxRangeFetchSize           *int64        `json:"max_range_fetch_size,omitempty"`
+	MaxBatchRanges              *int32        `json:"max_batch_ranges,omitempty"`
 }
 
 // SupportsLifecycleUtility reports whether lifecycle transitions can work at all.
@@ -95,9 +101,21 @@ func (c ProviderCapabilities) SupportsLifecycleUtility() bool {
 }
 
 // Provider interface for storage implementations.
+type RangeSpec struct {
+	Start int64
+	End   int64
+}
+
+type RangeData struct {
+	Range RangeSpec
+	Data  []byte
+}
+
 type Provider interface {
 	Upload(ctx context.Context, path string, data io.Reader) (string, error)
 	Download(ctx context.Context, path string) (io.ReadCloser, error)
+	DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error)
+	DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error)
 	Delete(ctx context.Context, path string) error
 	Exists(ctx context.Context, path string) (bool, error)
 	List(ctx context.Context, prefix string) ([]ObjectInfo, error)
