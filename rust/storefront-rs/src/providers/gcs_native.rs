@@ -155,28 +155,24 @@ impl StorageProvider for GcsNativeProvider {
         Ok(path.to_string())
     }
 
-        async fn fetch_range(
+    async fn fetch_range(
         &self,
         path: &str,
         range: crate::providers::ByteRange,
     ) -> Result<Bytes> {
-        // Create a type-safe read range: start offset, and length
-        let read_range = ReadRange::segment(range.start, range.end - range.start);
-
-        let response = self.client
-            .read_object(&format!("projects/_/buckets/{}", self.bucket), path)
+        let read_range = ReadRange::segment(range.start, range.end - range.start + 1);
+        let mut stream = self
+            .storage
+            .read_object(&self.bucket_resource(), path)
             .set_read_range(read_range)
             .send()
             .await
             .map_err(|err| Error::Provider(format!("range fetch failed: {}", err)))?;
 
-        // Collect the streamed chunks into a single Bytes buffer
-        let mut reader = response;
         let mut data = Vec::new();
-        
-        while let Some(chunk) = reader.next().await.transpose()
-            .map_err(|err| Error::Provider(format!("range body read failed: {}", err)))? 
-        {
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk
+                .map_err(|err| Error::Provider(format!("range body read failed: {}", err)))?;
             data.extend_from_slice(&chunk);
         }
 
