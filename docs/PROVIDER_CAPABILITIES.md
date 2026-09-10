@@ -39,6 +39,12 @@ pub struct ProviderCapabilities {
     pub restore_supported: bool,
     pub presign_supported: bool,
     pub multipart_upload: bool,
+    pub range_fetch_supported: bool,
+    pub batch_range_fetch_supported: bool,
+    pub parallel_range_fetch_supported: bool,
+    pub range_upload_supported: bool,
+    pub max_range_fetch_size: Option<u64>,
+    pub max_batch_ranges: Option<u16>,
 }
 ```
 
@@ -47,6 +53,10 @@ The important rule is:
 - `native_tiering` means Storefront can ask the backend to change class/tier natively
 - `restore_supported` means Storefront can trigger a native restore/rehydration flow
 - `copy_supported` means Storefront can do managed lifecycle work with copy-based fallbacks
+- `range_fetch_supported` means the backend can serve byte-range reads via a provider-specific `Range` request
+- `batch_range_fetch_supported` means a single request can service multiple range slices for the same object
+- `parallel_range_fetch_supported` means the provider exposes a native parallel chunk-streaming surface rather than requiring the caller to fan out work itself
+- unsupported range operations must return a clear provider error; no silent fallback should be treated as range support
 
 In the current Rust lifecycle utility:
 
@@ -57,19 +67,32 @@ In the current Rust lifecycle utility:
 
 | Backend | Class | List | Stat | Copy | Delete | Native Tiering | Restore | Presign | Multipart | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Azure Blob | `AzureNative` | yes | yes | yes | yes | yes | yes | no | no | Native tier changes and archive rehydration; current Storefront Azure backends do not expose SAS/presign yet. |
-| AWS S3 | `S3Compatible` | yes | yes | yes | yes | yes | yes | yes | yes | Best fit for native class transitions and Glacier-style restore flows. |
-| Cloudflare R2 | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Storefront currently treats lifecycle transitions as managed copy/delete work. |
-| GCS via S3/HMAC | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Good interoperability path, but not the full native GCS feature set. |
-| DigitalOcean Spaces | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | New preset backed by the shared S3-compatible transport. |
-| Wasabi | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative; native lifecycle semantics are not exposed yet. |
-| MinIO | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative because lifecycle/restore support depends on deployment wiring. |
-| Backblaze B2 (S3 API) | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Requires the account's S3 endpoint; lifecycle remains managed in Storefront. |
-| GCS native SDK | `GcsNative` | yes | yes | yes | yes | yes | no | no | yes | Native storage classes and metadata surface. No presign helper exposed in `storefront-rs` yet. |
-| Google Drive | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized v7 API support. Broadcast support via `MonolithicSinkAdapter`. |
-| Dropbox | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized lifecycle schemas (`size_bytes`). Broadcast support via adapter. |
-| OneDrive | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized error handling and lifecycle schemas. Broadcast support via adapter. |
-| Local | `Local` | yes | yes | yes | yes | no | no | no | yes | Filesystem-backed development provider rooted at `credentials.base_path/{bucket}`. |
+| Azure Blob | `AzureNative` | yes | yes | yes | yes | yes | yes | no | no | Native tier changes and archive rehydration; current Storefront Azure backends do not expose SAS/presign yet. Range fetch is not a default capability unless the concrete SDK path explicitly supports it. |
+| AWS S3 | `S3Compatible` | yes | yes | yes | yes | yes | yes | yes | yes | Best fit for native class transitions and Glacier-style restore flows. Range fetches are supported via S3 `GetObject` with `Range`. |
+| Cloudflare R2 | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Storefront currently treats lifecycle transitions as managed copy/delete work. Range fetch is supported through the S3-compatible path. |
+| GCS via S3/HMAC | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Good interoperability path, but not the full native GCS feature set. Range fetch is supported through the S3-compatible path. |
+| DigitalOcean Spaces | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | New preset backed by the shared S3-compatible transport. Range fetch support depends on the endpoint/backend behavior, but the shared S3 path exposes it. |
+| Wasabi | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative; native lifecycle semantics are not exposed yet. Range fetch support follows the shared S3-compatible transport. |
+| MinIO | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Current preset is conservative because lifecycle/restore support depends on deployment wiring. Range fetch is supported through the S3 API when the deployment allows it. |
+| Backblaze B2 (S3 API) | `S3Compatible` | yes | yes | yes | yes | no | no | yes | yes | Requires the account's S3 endpoint; lifecycle remains managed in Storefront. Range fetch follows the S3-compatible path. |
+| GCS native SDK | `GcsNative` | yes | yes | yes | yes | yes | no | no | yes | Native storage classes and metadata surface. Range reads are not treated as a default capability unless the adapter explicitly supports them. |
+| Google Drive | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized v7 API support. Broadcast support via `MonolithicSinkAdapter`. Range fetch is unsupported by default. |
+| Dropbox | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized lifecycle schemas (`size_bytes`). Broadcast support via adapter. Range fetch is unsupported by default. |
+| OneDrive | `Consumer` | yes | yes | no | yes | no | no | no | via adapter | Modernized error handling and lifecycle schemas. Broadcast support via adapter. Range fetch is unsupported by default. |
+| Local | `Local` | yes | yes | yes | yes | no | no | no | yes | Filesystem-backed development provider rooted at `credentials.base_path/{bucket}`. Local range fetch is supported by the filesystem backend. |
+
+## Range Read Semantics
+
+Range reads are a capability, not a hidden transport assumption.
+
+Storefront should only expose range reads when the backend clearly supports them through a real byte-range API or the shared S3-compatible `GetObject` path. The expectations are:
+
+- `range_fetch_supported = true`: a provider can serve a single byte-range read
+- `batch_range_fetch_supported = true`: a provider can satisfy multiple ranges in one request or via a defined batching API
+- `parallel_range_fetch_supported = true`: the provider exposes an efficient parallel range stream surface
+- unsupported backends must return a typed provider error like `provider does not support range fetch for ...`
+
+This keeps the call path honest for callers and makes the range feature a real capability contract rather than an implicit assumption about the storage backend.
 
 ## Why GCS Stays Split
 
