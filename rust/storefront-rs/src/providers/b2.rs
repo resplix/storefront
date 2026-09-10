@@ -66,6 +66,14 @@ impl StorageProvider for B2Provider {
         self.inner.upload_multi_part(path, data, part_size_mb).await
     }
 
+    async fn fetch_range(
+        &self,
+        path: &str,
+        range: crate::providers::ByteRange,
+    ) -> Result<bytes::Bytes> {
+        self.inner.fetch_range(path, range).await
+    }
+
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         self.inner.download(path).await
     }
@@ -101,6 +109,12 @@ impl StorageProvider for B2Provider {
             restore_supported: false,
             presign_supported: true,
             multipart_upload: true,
+            range_fetch_supported: true,
+            batch_range_fetch_supported: false,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: None,
+            max_batch_ranges: None,
         })
     }
 
