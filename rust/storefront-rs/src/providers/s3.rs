@@ -222,6 +222,29 @@ impl StorageProvider for S3Provider {
         Ok(path.to_string())
     }
     
+    async fn fetch_range(
+        &self,
+        path: &str,
+        range: crate::providers::ByteRange,
+    ) -> Result<Bytes> {
+        let output = self.client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(path)
+            .range(format!("bytes={}-{}", range.start, range.end))
+            .send()
+            .await
+            .map_err(|err| Error::Provider(format!("range fetch failed: {}", err)))?;
+
+        let data = output
+            .body
+            .collect()
+            .await
+            .map_err(|err| Error::Provider(format!("range body read failed: {}", err)))?;
+
+        Ok(data.into_bytes())
+    }
+
     async fn download(&self, path: &str) -> Result<Box<dyn tokio::io::AsyncRead + Send + Unpin>> {
         let output = self.client
             .get_object()
@@ -354,6 +377,12 @@ impl StorageProvider for S3Provider {
             restore_supported: true,
             presign_supported: true,
             multipart_upload: true,
+            range_fetch_supported: true,
+            batch_range_fetch_supported: false,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: None,
+            max_batch_ranges: None,
         })
     }
 
