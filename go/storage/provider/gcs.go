@@ -50,6 +50,14 @@ func (p *GCSProvider) Download(ctx context.Context, path string) (io.ReadCloser,
 	return p.inner.Download(ctx, path)
 }
 
+func (p *GCSProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return p.inner.DownloadRange(ctx, path, start, end)
+}
+
+func (p *GCSProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return p.inner.DownloadRanges(ctx, path, ranges)
+}
+
 func (p *GCSProvider) Delete(ctx context.Context, path string) error {
 	return p.inner.Delete(ctx, path)
 }

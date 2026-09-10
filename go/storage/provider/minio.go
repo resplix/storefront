@@ -51,6 +51,12 @@ func (p *MinioProvider) Upload(ctx context.Context, path string, data io.Reader)
 func (p *MinioProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	return p.inner.Download(ctx, path)
 }
+func (p *MinioProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return p.inner.DownloadRange(ctx, path, start, end)
+}
+func (p *MinioProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return p.inner.DownloadRanges(ctx, path, ranges)
+}
 func (p *MinioProvider) Delete(ctx context.Context, path string) error {
 	return p.inner.Delete(ctx, path)
 }

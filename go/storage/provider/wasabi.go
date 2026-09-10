@@ -46,6 +46,12 @@ func (p *WasabiProvider) Upload(ctx context.Context, path string, data io.Reader
 func (p *WasabiProvider) Download(ctx context.Context, path string) (io.ReadCloser, error) {
 	return p.inner.Download(ctx, path)
 }
+func (p *WasabiProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
+	return p.inner.DownloadRange(ctx, path, start, end)
+}
+func (p *WasabiProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
+	return p.inner.DownloadRanges(ctx, path, ranges)
+}
 func (p *WasabiProvider) Delete(ctx context.Context, path string) error {
 	return p.inner.Delete(ctx, path)
 }
