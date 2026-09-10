@@ -63,6 +63,12 @@ impl StorageProvider for DropboxProvider {
             restore_supported: false,
             presign_supported: false,
             multipart_upload: false,
+            range_fetch_supported: false,
+            batch_range_fetch_supported: false,
+            parallel_range_fetch_supported: false,
+            range_upload_supported: false,
+            max_range_fetch_size: None,
+            max_batch_ranges: None,
         })
     }
 
