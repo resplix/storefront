@@ -3,7 +3,7 @@ package storage_test
 import (
 	"testing"
 
-	"github.com/Resplix/storefront/go/storage"
+	"github.com/resplix/storefront/go/storage"
 )
 
 func TestPathGeneration(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/Resplix/storefront/go/storage"
+	"github.com/resplix/storefront/go/storage"
 )
 
 func TestClientCreation(t *testing.T) {
