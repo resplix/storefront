@@ -1,6 +1,6 @@
 module github.com/resplix/storefront/go
 
-go 1.26.1
+go 1.27.1
 
 require (
 	cloud.google.com/go/storage v1.61.3
