@@ -269,7 +269,34 @@ func (p *AzureProvider) Download(ctx context.Context, path string) (io.ReadClose
 }
 
 func (p *AzureProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
-	return nil, fmt.Errorf("azure provider does not support byte-range downloads for %s", strings.TrimPrefix(path, "/"))
+    // Calculate Count from start and end parameters
+	// Example: start 0, end 99 means you want 100 bytes total.
+	count := (end - start) + 1
+
+	// Map to the Azure SDK HTTPRange struct
+	byteRange := blob.HTTPRange{
+		Offset: start,
+		Count:  count,
+	}
+
+	// Execute the range request
+	response, err := p.blobClient(p.container, path).DownloadStream(ctx, &blob.DownloadStreamOptions{
+		Range: byteRange,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed range download: %w", err)
+	}
+	
+	bodyStream := response.Body
+	defer bodyStream.Close()
+
+	// 4. Read the stream data
+	data, err := io.ReadAll(bodyStream)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read stream data: %w", err)
+	}
+   readCloser := io.NopCloser(bytes.NewReader(data))
+	return readCloser, nil
 }
 
 func (p *AzureProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
