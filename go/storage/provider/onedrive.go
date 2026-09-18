@@ -9,6 +9,7 @@ import (
 
 	msgraphsdk "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/microsoftgraph/msgraph-sdk-go/models"
+	abstractions "github.com/microsoft/kiota-abstractions-go"
 	// drives "github.com/microsoftgraph/msgraph-sdk-go/drives"
 )
 
