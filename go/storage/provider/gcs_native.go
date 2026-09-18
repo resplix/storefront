@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 	"time"
-
+    "bytes"
 	gcs_storage "cloud.google.com/go/storage"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
@@ -93,7 +93,23 @@ func (p *GCSNativeProvider) Download(ctx context.Context, path string) (io.ReadC
 }
 
 func (p *GCSNativeProvider) DownloadRange(ctx context.Context, path string, start, end int64) (io.ReadCloser, error) {
-	return nil, fmt.Errorf("gcs native provider does not support byte-range downloads for %s", strings.TrimPrefix(path, "/"))
+	// Calculate length from start and end bounds
+	length := end - start + 1
+
+	// Open range reader
+	reader, err := p.bucketHandle(p.bucket).Object(strings.TrimPrefix(path, "/")).NewRangeReader(ctx, start, length)
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+
+	// Read the specified byte range content
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, err
+	}
+    readCloser := io.NopCloser(bytes.NewReader(data))
+	return readCloser, nil
 }
 
 func (p *GCSNativeProvider) DownloadRanges(ctx context.Context, path string, ranges []RangeSpec) ([]RangeData, error) {
