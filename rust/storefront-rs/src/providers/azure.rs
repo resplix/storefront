@@ -205,11 +205,34 @@ impl StorageProvider for AzureProvider {
     async fn upload_multi_part(
         &self,
         path: &str,
-        data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
-        _part_size_mb: u64,
+        mut data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
+        part_size_mb: u64,
     ) -> Result<String> {
-        // Block blob staging is handled by MultipartSink; this falls back to simple upload.
-        self.upload(path, data, None).await
+        let part_size = part_size_mb.max(1).saturating_mul(1024 * 1024) as usize;
+        let upload = MultipartSink::begin(self, path).await?;
+        let mut parts = Vec::new();
+        let result = async {
+            let mut part_number = 1u32;
+            loop {
+                let mut buf = vec![0; part_size];
+                let mut filled = 0;
+                while filled < part_size {
+                    let n = data.read(&mut buf[filled..]).await
+                        .map_err(|e| Error::Provider(format!("azure multipart read failed: {e}")))?;
+                    if n == 0 { break; }
+                    filled += n;
+                }
+                if filled == 0 { break; }
+                buf.truncate(filled);
+                parts.push(MultipartSink::upload_part(self, &upload, part_number, Arc::from(buf)).await?);
+                part_number += 1;
+                if filled < part_size { break; }
+            }
+            MultipartSink::commit(self, &upload, parts).await?;
+            Ok(path.to_string())
+        }.await;
+        if result.is_err() { let _ = MultipartSink::abort(self, &upload).await; }
+        result
     }
 
     async fn fetch_range(

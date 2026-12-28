@@ -137,22 +137,33 @@ impl StorageProvider for GcsNativeProvider {
         &self,
         path: &str,
         mut data: Box<dyn AsyncRead + Send + Sync + Unpin + 'static>,
-        _part_size_mb: u64,
+        part_size_mb: u64,
     ) -> Result<String> {
-        // v1.10.0 write_object handles chunked uploads internally via send_buffered.
-        let mut buf = Vec::new();
-        data.read_to_end(&mut buf)
-            .await
-            .map_err(|e| Error::Provider(format!("gcs read failed: {e}")))?;
-
-        let source = bytes::Bytes::from(buf);
-        self.storage
-            .write_object(&self.bucket_resource(), path, source)
-            .send_buffered()
-            .await
-            .map_err(|e| Error::Provider(format!("gcs upload (multi) failed: {e}")))?;
-
-        Ok(path.to_string())
+        let part_size = part_size_mb.max(1).saturating_mul(1024 * 1024) as usize;
+        let upload = MultipartSink::begin(self, path).await?;
+        let mut parts = Vec::new();
+        let result = async {
+            let mut part_number = 1u32;
+            loop {
+                let mut buf = vec![0; part_size];
+                let mut filled = 0;
+                while filled < part_size {
+                    let n = data.read(&mut buf[filled..]).await
+                        .map_err(|e| Error::Provider(format!("gcs multipart read failed: {e}")))?;
+                    if n == 0 { break; }
+                    filled += n;
+                }
+                if filled == 0 { break; }
+                buf.truncate(filled);
+                parts.push(MultipartSink::upload_part(self, &upload, part_number, Arc::from(buf)).await?);
+                part_number += 1;
+                if filled < part_size { break; }
+            }
+            MultipartSink::commit(self, &upload, parts).await?;
+            Ok(path.to_string())
+        }.await;
+        if result.is_err() { let _ = MultipartSink::abort(self, &upload).await; }
+        result
     }
 
     async fn fetch_range(
@@ -374,7 +385,7 @@ impl MultipartSink for GcsNativeProvider {
     }
 
     async fn upload_part(
-        &self,
+              &self,
         upload_id: &MultipartUploadId,
         part_number: u32,
         data: Arc<[u8]>,
