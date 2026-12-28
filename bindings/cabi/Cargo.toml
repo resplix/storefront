@@ -2,7 +2,14 @@
 name = "storefront-cabi"
 version = "1.0.0"
 edition = "2021"
+authors = ["Derrick Mwangi <mwangiderrick640@gmail.com>", "Resplix, Inc."]
+license = "Apache-2.0"
 description = "Universal C ABI for the Storefront storage abstraction"
+repository = "https://github.com/resplix/storefront"
+homepage = "https://resplix.com"
+documentation = "https://docs.resplix.com"
+readme = "README.md"
+keywords = ["storage", "ffi", "c-abi", "object-storage"]
 
 [lib]
 crate-type = ["staticlib", "cdylib"]

@@ -1,22 +1,38 @@
-# Storefront Python Binding
+# storefront-py
 
-This package is a scaffold for exposing `storefront-core` to Python through `PyO3` and `maturin`.
+Python bindings for Storefront, built with PyO3 and maturin. The package includes canonical path helpers and a synchronous `StorefrontClient` backed by the Rust client.
 
-## Scope
+## Install
 
-Use this package for:
+```bash
+python -m pip install storefront-py
+```
 
-- path generation
-- path parsing
-- user ID validation
-- category normalization
+## Quick start
 
-Keep provider-specific SDK calls in native Python libraries such as `boto3` and `google-cloud-storage`, or in a separate Storefront service.
+```python
+from storefront_py import StorefrontClient, generate_path
 
-## Build
+path = generate_path("user-123", "uploads", "report.pdf")
+client = StorefrontClient(
+    provider="s3",
+    bucket="my-bucket",
+    credentials={"access_key": "...", "secret_key": "..."},
+    region="us-east-1",
+)
+client.upload(path, b"hello")
+data = client.download(path)
+```
+
+The client also exposes multipart upload, delete, existence checks, and presigned URLs. Review provider credential requirements and platform wheel availability in the [Storefront documentation](https://docs.resplix.com) before adopting it.
+
+## Development build
 
 ```bash
 cd bindings/python
+python -m pip install maturin
 maturin develop
 ```
+
+Licensed under Apache-2.0. Maintained by Derrick Mwangi and Resplix, Inc. Source and issues: [resplix/storefront](https://github.com/resplix/storefront).
 

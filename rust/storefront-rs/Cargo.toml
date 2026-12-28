@@ -1,11 +1,15 @@
 [package]
 name = "storefront-rs"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
-authors = ["Resplix, Inc."]
-license = "Apache-2.0 OR MIT"
+authors = ["Derrick Mwangi <mwangiderrick640@gmail.com>", "Resplix, Inc."]
+license = "Apache-2.0"
 description = "Polyglot storage abstraction for Azure Blob, GCS, S3-compatible backends, and local storage with unified path logic"
 repository = "https://github.com/resplix/storefront"
+homepage = "https://resplix.com"
+documentation = "https://docs.resplix.com"
+readme = "README.md"
+keywords = ["storage", "object-storage", "multi-cloud", "s3", "async"]
 
 [features]
 default = []
@@ -14,7 +18,7 @@ dropbox = ["dep:dropbox-sdk"]
 onedrive = ["dep:onedrive-api"]
 
 [dependencies]
-storefront-core = { path = "../storefront-core", version = "0.1.0" }
+storefront-core = { path = "../storefront-core", version = "0.1.1" }
 tokio = { version = "1.35", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
 async-trait = "0.1"

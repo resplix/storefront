@@ -1,9 +1,14 @@
 [package]
 name = "storefront-py"
-version = "1.0.0"
+version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0 OR MIT"
+authors = ["Derrick Mwangi <mwangiderrick640@gmail.com>", "Resplix, Inc."]
+license = "Apache-2.0"
 description = "Python bindings for Storefront — core path helpers and provider-backed client"
+repository = "https://github.com/resplix/storefront"
+homepage = "https://resplix.com"
+documentation = "https://docs.resplix.com"
+readme = "README.md"
 
 [lib]
 name = "storefront_py"

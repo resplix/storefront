@@ -1,13 +1,23 @@
 {
   "name": "@resplix/storefront-node",
   "version": "1.0.0",
-  "description": "Node.js native bindings for Storefront — storage abstraction for S3, R2, and GCS",
+  "description": "Node.js native storage client for Storefront, with S3, R2, GCS, Azure, and local providers",
   "main": "index.js",
   "types": "index.d.ts",
-  "license": "Apache-2.0 OR MIT",
+  "author": {
+    "name": "Derrick Mwangi",
+    "email": "mwangiderrick640@gmail.com",
+    "url": "https://resplix.com"
+  },
+  "contributors": ["Resplix, Inc."],
+  "license": "Apache-2.0",
+  "homepage": "https://docs.resplix.com",
   "repository": {
     "type": "git",
     "url": "https://github.com/resplix/storefront.git"
+  },
+  "bugs": {
+    "url": "https://github.com/resplix/storefront/issues"
   },
   "keywords": [
     "storage",
@@ -21,6 +31,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "README.md",
     "*.node"
   ],
   "scripts": {

@@ -5,7 +5,32 @@ build-backend = "maturin"
 [project]
 name = "storefront-py"
 version = "0.1.0"
-description = "Python bindings for Storefront core path and schema primitives"
+description = "Python bindings for Storefront path helpers and provider-backed object storage"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [
+  { name = "Derrick Mwangi", email = "mwangiderrick640@gmail.com" },
+  { name = "Resplix, Inc." },
+]
+maintainers = [
+  { name = "Derrick Mwangi", email = "mwangiderrick640@gmail.com" },
+]
+keywords = ["storage", "object-storage", "s3", "gcs", "multi-cloud"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Rust",
+  "Topic :: Database",
+  "Topic :: Software Development :: Libraries",
+]
+
+[project.urls]
+Homepage = "https://resplix.com"
+Documentation = "https://docs.resplix.com"
+Repository = "https://github.com/resplix/storefront"
+Issues = "https://github.com/resplix/storefront/issues"
 requires-python = ">=3.9"
 
 [tool.maturin]

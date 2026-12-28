@@ -2,6 +2,8 @@
 
 This directory contains the universal native FFI layer for Storefront. It enables high-performance integration with C, C++, Zig, and any other language that can interface with the C ABI.
 
+Source, releases, and issues: [resplix/storefront](https://github.com/resplix/storefront). The C ABI library is distributed as an asset on the matching GitHub release; this Cargo package is not published as a standalone crates.io crate. Licensed under Apache-2.0.
+
 ## Verified Toolchain Versions
 
 These versions are verified for the v1.0 release:

@@ -1,19 +1,8 @@
 # @resplix/storefront-node
 
-Node.js native bindings for [Storefront](https://github.com/Mwangi-Derrick/storefront) — a polyglot storage abstraction for S3, R2, and GCS.
+Node.js native bindings for [Storefront](https://github.com/resplix/storefront), built with napi-rs and backed by the Rust storage client.
 
 This package wraps the Rust implementation via [napi-rs](https://napi.rs), giving you the same battle-tested provider logic with native performance, not WASM.
-
-## When to use this vs `@resplix/storefront-wasm`
-
-| | `@resplix/storefront-node` | `@resplix/storefront-wasm` |
-|---|---|---|
-| **Runtime** | Node.js only | Browser + Node.js |
-| **Provider ops** | ✅ Upload, download, delete, presign | ❌ Core path logic only |
-| **Credentials** | ✅ Handles cloud credentials | ❌ No credential handling |
-| **Performance** | Native speed | WASM overhead |
-
-**Rule of thumb:** Use `storefront-node` on the server when you need provider operations. Use `storefront-wasm` in the browser or when you only need path generation/validation.
 
 ## Installation
 
@@ -69,6 +58,7 @@ console.log(presigned.expiresAt); // ISO 8601 timestamp
 | **AWS S3** | `"s3"` | Full support |
 | **Cloudflare R2** | `"r2"` | S3-compatible wrapper |
 | **Google Cloud Storage** | `"gcs"` | S3 HMAC or native SDK |
+| **Azure Blob Storage** | `"azure"` | Native Azure SDK |
 | **Local (MinIO)** | `"local"` | For dev/testing |
 
 ## Building from Source
@@ -79,8 +69,10 @@ npm install
 npm run build
 ```
 
-Requires Rust toolchain and the `@napi-rs/cli` package.
+Requires Node.js and a Rust toolchain. The package ships its generated native addon for supported release targets.
 
 ## License
 
-Apache-2.0 OR MIT
+Apache-2.0
+
+See the [Storefront documentation](https://docs.resplix.com) and [release notes](https://github.com/resplix/storefront/releases).

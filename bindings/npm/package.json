@@ -3,6 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "description": "WASM bindings for the Storefront core path/schema primitives",
+  "author": "Derrick Mwangi <mwangiderrick640@gmail.com>",
+  "license": "Apache-2.0",
+  "homepage": "https://docs.resplix.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/resplix/storefront.git",
+    "directory": "bindings/npm"
+  },
+  "bugs": {
+    "url": "https://github.com/resplix/storefront/issues"
+  },
   "type": "module",
   "files": [
     "pkg",
