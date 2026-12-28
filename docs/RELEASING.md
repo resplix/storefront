@@ -11,7 +11,7 @@ Every release should be tagged with the component name and the version. This all
 | Rust core crate (`storefront-core`) | `core-vX.Y.Z` | `core-v0.1.0` |
 | Rust client crate (`storefront-rs`) | `rust-vX.Y.Z` | `rust-v1.0.0` |
 | C ABI (native assets) | `cabi-vX.Y.Z` | `cabi-v1.0.0` |
-| Python | `python-vX.Y.Z` | `python-v1.0.0` |
+| Python | `python-vX.Y.Z` | `python-v0.1.0` |
 | Node.js | `node-vX.Y.Z` | `node-v1.0.0` |
 | Go module (`storefront/go`) | `go/vX.Y.Z` | `go/v1.0.0` |
 | Dart | `dart-vX.Y.Z` | `dart-v0.5.0` |
@@ -31,7 +31,7 @@ Each component tag creates a GitHub release. pkg.go.dev indexes Go versions from
 
 ## CI/CD Workflows
 
-`.github/workflows/publish.yml` publishes the selected component when its tag is pushed. Publish `core-v0.1.0` before `rust-v1.0.0`, since the client crate depends on the core crate. Configure `CARGO_REGISTRY_TOKEN` and npm/PyPI trusted publishing for this repository before release. Dart publishing requires pub.dev to trust this GitHub repository's OIDC identity.
+`.github/workflows/publish.yml` publishes the selected component when its tag is pushed. It also supports manually publishing an existing tag from GitHub Actions, which is useful when tag events were pushed before the workflow was active. Publish `core-v0.1.0` before `rust-v1.0.0`, since the client crate depends on the core crate. Configure `CARGO_REGISTRY_TOKEN` and npm/PyPI trusted publishing for this repository before release. Dart publishing requires pub.dev to trust this GitHub repository's OIDC identity.
 
 ## Packaging Dart v0.5 (Preview)
 
