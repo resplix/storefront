@@ -22,7 +22,6 @@ on:
           - go/v1.0.0
           - node-v1.0.0
           - python-v0.1.0
-          - dart-v0.5.0
           - cabi-v1.0.0
 permissions:
   contents: write

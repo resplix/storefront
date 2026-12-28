@@ -31,7 +31,9 @@ Each component tag creates a GitHub release. pkg.go.dev indexes Go versions from
 
 ## CI/CD Workflows
 
-`.github/workflows/publish.yml` publishes the selected component when its tag is pushed. It also supports manually publishing an existing tag from GitHub Actions, which is useful when tag events were pushed before the workflow was active. Publish `core-v0.1.0` before `rust-v1.0.0`, since the client crate depends on the core crate. Configure `CARGO_REGISTRY_TOKEN` and npm/PyPI trusted publishing for this repository before release. Dart publishing requires pub.dev to trust this GitHub repository's OIDC identity.
+`.github/workflows/publish.yml` publishes the selected component when its tag is pushed. It also supports manually publishing existing Cargo, Go, Node, Python, and C ABI tags from GitHub Actions, which is useful when tag events were pushed before the workflow was active. Publish `core-v0.1.0` before `rust-v1.0.0`, since the client crate depends on the core crate. Configure `CARGO_REGISTRY_TOKEN` and npm/PyPI trusted publishing for this repository before release.
+
+For pub.dev, the first version of `storefront_dart` must be published manually with `dart pub publish` from an authenticated maintainer account. After that first version exists, enable pub.dev automated publishing for `resplix/storefront` with the tag pattern `dart-v{{version}}`. pub.dev accepts automated publishes only from a matching Git tag push, so `workflow_dispatch` cannot publish the existing `dart-v0.5.0` tag.
 
 ## Packaging Dart v0.5 (Preview)
 
