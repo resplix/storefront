@@ -83,7 +83,7 @@ impl Client {
             //this is not the best way to do this, but it is the simplest way to do this
             //we can overide the default values in the config
             Provider::S3 => {
-                //todo: add error handling for missing fields and alerts on mismatches
+                // Config::validate checks required provider credentials before this builder runs.
                 let endpoint = config.endpoint.clone().unwrap_or_default();
                 Arc::new(
                     S3Provider::new(S3ProviderOptions {
@@ -101,7 +101,7 @@ impl Client {
                 )
             }
             Provider::R2 => {
-                //todo: add error handling for missing fields and alerts on mismatches
+                // Config::validate checks the account ID and key pair before this builder runs.
                 let account_id = config.credentials["account_id"].as_str().unwrap_or("");
                 let is_eu = config.credentials["is_eu"].as_bool().unwrap_or(false);
                 let is_fedramp = config.credentials["is_fedramp"].as_bool().unwrap_or(false);
@@ -413,12 +413,12 @@ impl Client {
         ))
     }
 
-    /// Create a client with primary and fallback providers.
+    /// Fail explicitly because multi-provider failover is not implemented.
     pub async fn with_fallback(primary_config: Config, fallback_config: Config) -> Result<Self> {
-        let primary_client = Self::new(primary_config).await?;
-        let _fallback_client = Self::new(fallback_config).await?;
-        // TODO: Implement failover provider that tries primary first, then fallback on failure.
-        Ok(primary_client)
+        let _ = (primary_config, fallback_config);
+        Err(crate::error::Error::Provider(
+            "fallback providers are not implemented; use Client::new for a single provider".to_string(),
+        ))
     }
 }
 

@@ -315,18 +315,7 @@ func (c *Client) Config() *Config {
 	return c.config
 }
 
-// NewWithFallback creates a client with primary and fallback providers.
+// NewWithFallback reports that multi-provider failover is not implemented yet.
 func NewWithFallback(ctx context.Context, primaryConfig, fallbackConfig *Config) (*Client, error) {
-	primaryClient, err := NewClient(ctx, primaryConfig)
-	if err != nil {
-		return nil, NewErrorWithCause(ErrorTypeConfig, "primary client creation failed", err)
-	}
-
-	_, err = NewClient(ctx, fallbackConfig)
-	if err != nil {
-		return nil, NewErrorWithCause(ErrorTypeConfig, "fallback client creation failed", err)
-	}
-
-	// TODO: Implement failover provider that tries primary first, then fallback on failure.
-	return primaryClient, nil
+	return nil, NewError(ErrorTypeProvider, "fallback providers are not implemented; use NewClient for a single provider")
 }
