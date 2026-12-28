@@ -1,0 +1,110 @@
+name: Publish Storefront packages
+
+on:
+  push:
+    tags:
+      - 'rust-v*'
+      - 'go/v*'
+      - 'node-v*'
+      - 'python-v*'
+      - 'dart-v*'
+      - 'cabi-v*'
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+
+  cargo:
+    if: startsWith(github.ref, 'refs/tags/rust-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo publish --manifest-path rust/storefront-core/Cargo.toml --token "$CARGO_REGISTRY_TOKEN"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      - run: sleep 30
+      - run: cargo publish --manifest-path rust/storefront-rs/Cargo.toml --token "$CARGO_REGISTRY_TOKEN"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  go:
+    if: startsWith(github.ref, 'refs/tags/go/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go/go.mod
+      # pkg.go.dev indexes the module automatically when this version tag is pushed.
+      - run: go list ./...
+        working-directory: go
+
+  node:
+    if: startsWith(github.ref, 'refs/tags/node-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci && npm run build
+        working-directory: bindings/node
+      - run: npm publish --access public --provenance
+        working-directory: bindings/node
+
+  python:
+    if: startsWith(github.ref, 'refs/tags/python-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - run: pip install maturin && maturin build --release --manifest-path bindings/python/Cargo.toml --out dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+
+  dart:
+    if: startsWith(github.ref, 'refs/tags/dart-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub publish --force
+        working-directory: bindings/dart
+
+  cabi:
+    if: startsWith(github.ref, 'refs/tags/cabi-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --manifest-path bindings/cabi/Cargo.toml
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: target/release/libstorefront_cabi.*
