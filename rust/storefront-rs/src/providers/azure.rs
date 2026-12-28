@@ -30,6 +30,7 @@ use azure_storage_blob::models::{
     BlockLookupList, HttpRange,
 };
 use chrono::{DateTime, Utc};
+use futures::TryStreamExt;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::error::{Error, Result};
@@ -299,9 +300,35 @@ impl StorageProvider for AzureProvider {
             .map_err(|e| Error::Provider(format!("azure exists check failed: {e}")))
     }
 
-    async fn list(&self, _prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
-        // TODO: Implement via BlobContainerClient list_blobs with prefix filtering.
-        Ok(vec![])
+    async fn list(&self, prefix: Option<&str>) -> Result<Vec<ObjectInfo>> {
+        let client = self.container_client(&self.container)?;
+        let options = azure_storage_blob::models::BlobContainerClientListBlobsOptions {
+            prefix: prefix.map(str::to_owned),
+            ..Default::default()
+        };
+        let mut pager = client.list_blobs(Some(options))
+            .map_err(|e| Error::Provider(format!("azure list request failed: {e}")))?;
+        let mut objects = Vec::new();
+        while let Some(item) = pager.try_next().await
+            .map_err(|e| Error::Provider(format!("azure list response failed: {e}")))? {
+            let Some(path) = item.name else { continue };
+            let properties = item.properties;
+            let size_bytes = properties.as_ref()
+                .and_then(|p| p.content_length)
+                .unwrap_or_default()
+                .max(0) as u64;
+            let etag = properties.as_ref().and_then(|p| p.etag.as_ref()).map(ToString::to_string);
+            let last_modified = properties.as_ref().and_then(|p| p.last_modified)
+                .and_then(|time| DateTime::<Utc>::from_timestamp(time.unix_timestamp(), time.nanosecond()));
+            objects.push(ObjectInfo {
+                path,
+                size_bytes,
+                last_modified,
+                etag,
+                storage_class: None,
+            });
+        }
+        Ok(objects)
     }
 
     async fn stat(&self, path: &str) -> Result<ObjectMetadata> {
