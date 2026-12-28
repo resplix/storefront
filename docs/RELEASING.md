@@ -8,12 +8,12 @@ Every release should be tagged with the component name and the version. This all
 
 | Component | Tag Pattern | Example Tag |
 |-----------|-------------|-------------|
-| Core Engine | `core@vX.Y.Z` | `core@v1.0.0` |
-| C ABI (Native) | `cabi@vX.Y.Z` | `cabi@v1.0.0` |
-| Python | `python@vX.Y.Z` | `python@v1.0.0` |
-| Node.js | `node@vX.Y.Z` | `node@v1.0.0` |
-| Go (Native) | `go@vX.Y.Z` | `go@v1.0.0` |
-| Dart | `dart@vX.Y.Z` | `dart@v0.5.0` |
+| Rust (core and client crates) | `rust-vX.Y.Z` | `rust-v1.0.0` |
+| C ABI (native assets) | `cabi-vX.Y.Z` | `cabi-v1.0.0` |
+| Python | `python-vX.Y.Z` | `python-v1.0.0` |
+| Node.js | `node-vX.Y.Z` | `node-v1.0.0` |
+| Go module (`storefront/go`) | `go/vX.Y.Z` | `go/v1.0.0` |
+| Dart | `dart-vX.Y.Z` | `dart-v0.5.0` |
 
 ### Creating a New Release
 
@@ -21,18 +21,16 @@ To release a version, follow these steps:
 
 1.  **Update Version**: Update the version in the corresponding manifest (e.g., `Cargo.toml`, `package.json`, `pubspec.yaml`).
 2.  **Commit**: Commit the version change with a clear message: `release(dart): v0.5.0`.
-3.  **Tag**: Create a git tag: `git tag dart@v0.5.0`.
-4.  **Push**: Push the tag to GitHub: `git push origin dart@v0.5.0`.
+3.  **Tag**: Create a component tag using the table above. Go module tags use the required subdirectory form `go/vX.Y.Z`.
+4.  **Push**: Push the tag to GitHub.
 
 ## GitHub Releases
 
-Each prefix-based tag will appear as a separate release in the GitHub UI. You can then attach specific assets (like `.so`, `.dll`, or `.whl` files) to that specific release.
+Each component tag creates a GitHub release. pkg.go.dev indexes Go versions from tags automatically; Cargo, npm, PyPI, and pub.dev require their corresponding registry credentials and package ownership setup.
 
 ## CI/CD Workflows
 
-Our current workflows (`native-release.yml`) are configured to trigger on any tag. For v1.0, we recommend updating the triggers to be specific:
-- `on: tags: ['dart@*']` -> Trigger Dart-specific packaging.
-- `on: tags: ['node@*']` -> Trigger NPM publishing.
+`.github/workflows/publish.yml` publishes the selected component when its tag is pushed. Configure `CARGO_REGISTRY_TOKEN` and npm/PyPI trusted publishing for this repository before the first release. Dart publishing requires pub.dev to trust this GitHub repository's OIDC identity.
 
 ## Packaging Dart v0.5 (Preview)
 
