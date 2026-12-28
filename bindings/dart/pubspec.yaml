@@ -1,7 +1,9 @@
 name: storefront_dart
 description: Dart bindings for the Storefront storage abstraction.
 version: 0.5.0
-publish_to: none
+repository: https://github.com/resplix/storefront/tree/main/bindings/dart
+issue_tracker: https://github.com/resplix/storefront/issues
+homepage: https://docs.resplix.com
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
