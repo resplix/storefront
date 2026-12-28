@@ -81,13 +81,6 @@ impl AzureProvider {
         Ok(Self { endpoint, container: opts.container, credential })
     }
 
-    /// Parse the account-level endpoint into a `Url`.
-    /// Used as a base for building blob and container URLs.
-    fn endpoint_url(&self) -> Result<Url> {
-        Url::parse(&self.endpoint)
-            .map_err(|e| Error::Config(format!("invalid azure endpoint '{}': {e}", self.endpoint)))
-    }
-
     /// Coerce the concrete credential into the trait object the v1.x constructors expect.
     fn token_credential(&self) -> Arc<dyn TokenCredential> {
         self.credential.clone() as Arc<dyn TokenCredential>
