@@ -97,7 +97,7 @@ Lifecycle is intentionally boring in the current Rust implementation: your app d
 - ✅ **FFI Compatibility:** Specialized `Vec<u8>` shims for seamless Python and Node.js integration
 - ✅ **Deterministic Paths:** Same inputs → same paths across languages (verified by comprehensive conformance fixtures)
 - ✅ **Provider Agnostic:** Swap backends via config, not code
-- ✅ **Production Ready:** Used in Resplix and Summafy infrastructure
+- ✅ **Production Ready:** Used in Resplix and AI infrastructure
 
 ---
 
@@ -433,20 +433,7 @@ Resplix's infrastructure spans multiple languages for good reasons:
 
 ---
 
-## Integration: vox-storage (Media-Aware Layer)
 
-For media-specific operations, use [vox-storage](https://github.com/resplix/vox-storage) (Rust-only), which builds on Storefront:
-
-```rust
-use vox_storage::MediaStore;
-
-let media_store = MediaStore::new(client, transcoder);
-
-// Automatically transcodes → storage → returns canonical path
-let canonical_path = media_store.upload_podcast(stream).await?;
-```
-
----
 
 ## Contributing
 
