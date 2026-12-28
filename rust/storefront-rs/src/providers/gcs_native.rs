@@ -12,7 +12,6 @@ use google_cloud_storage::client::{Storage, StorageControl};
 use google_cloud_storage::model::Object;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use bytes::Bytes;
-use futures::StreamExt;
 use google_cloud_storage::model_ext::ReadRange;
 
 use crate::error::{Error, Result};
