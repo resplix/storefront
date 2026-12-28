@@ -115,13 +115,13 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-storefront = { git = "https://github.com/resplix/storefront", package = "storefront-rs" }
+storefront-rs = "1"
 ```
 
 ### Node.js
 
 ```bash
-npm install @Resplix/storefront-node
+npm install @resplix/storefront-node
 ```
 
 ### Python
@@ -234,7 +234,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ### Node.js Example
 
 ```javascript
-import { StorefrontClient } from '@Resplix/storefront-node';
+import { StorefrontClient } from '@resplix/storefront-node';
 
 async function uploadAvatar() {
   const client = new StorefrontClient({
