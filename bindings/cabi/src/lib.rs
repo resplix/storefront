@@ -334,6 +334,29 @@ pub unsafe extern "C" fn sf_client_upload(
     }
 }
 
+/// Upload a complete buffer using the provider's native multipart implementation.
+#[no_mangle]
+pub unsafe extern "C" fn sf_client_upload_multipart(
+    client: *mut SfClient,
+    path: *const c_char,
+    data: *const u8,
+    len: usize,
+    part_size_mb: u64,
+    err_out: *mut *mut SfError,
+) -> i32 {
+    if client.is_null() || path.is_null() || (data.is_null() && len != 0) { return -1; }
+    let client = &mut *client;
+    let path = CStr::from_ptr(path).to_str().unwrap_or("");
+    let bytes = if len == 0 { Vec::new() } else { std::slice::from_raw_parts(data, len).to_vec() };
+    match client.runtime.block_on(client.inner.upload_multi_part(path, std::io::Cursor::new(bytes), part_size_mb)) {
+        Ok(_) => 0,
+        Err(e) => {
+            if !err_out.is_null() { *err_out = Box::into_raw(Box::new(SfError { message: e.to_string() })); }
+            -1
+        }
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn sf_client_download(
     client: *mut SfClient,

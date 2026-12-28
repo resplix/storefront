@@ -216,6 +216,13 @@ impl PyClient {
             .map_err(|e| to_py_runtime_error(e.to_string()))
     }
 
+    /// Upload bytes through the provider's native multipart API.
+    #[pyo3(signature = (path, data, part_size_mb=8))]
+    fn upload_multipart(&self, path: &str, data: Vec<u8>, part_size_mb: u64) -> PyResult<String> {
+        self.runtime.block_on(self.inner.upload_multi_part(path, std::io::Cursor::new(data), part_size_mb))
+            .map_err(|e| to_py_runtime_error(e.to_string()))
+    }
+
     /// Download data from storage.
     ///
     /// Args:

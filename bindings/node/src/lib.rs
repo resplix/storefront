@@ -252,6 +252,14 @@ impl StorefrontClient {
             .map_err(|e| Error::from_reason(e.to_string()))
     }
 
+    /// Upload data through the provider's native multipart API.
+    #[napi]
+    pub async fn upload_multipart(&self, path: String, data: Buffer, part_size_mb: Option<u32>) -> Result<String> {
+        let bytes: Vec<u8> = data.into();
+        self.inner.upload_multi_part(&path, std::io::Cursor::new(bytes), part_size_mb.unwrap_or(8) as u64)
+            .await.map_err(|e| Error::from_reason(e.to_string()))
+    }
+
     /// Download data from storage.
     ///
     /// @param path - The storage path

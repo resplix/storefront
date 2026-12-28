@@ -76,6 +76,13 @@ int32_t sf_client_upload(struct SfClient *client,
                          uintptr_t len,
                          struct SfError **err_out);
 
+int32_t sf_client_upload_multipart(struct SfClient *client,
+                                   const char *path,
+                                   const uint8_t *data,
+                                   uintptr_t len,
+                                   uint64_t part_size_mb,
+                                   struct SfError **err_out);
+
 uint8_t *sf_client_download(struct SfClient *client,
                             const char *path,
                             uintptr_t *len_out,

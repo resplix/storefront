@@ -99,6 +99,20 @@ class StorefrontClient {
     }
   }
 
+  /// Upload using the provider's native multipart API.
+  Future<void> uploadMultipart(String path, Uint8List data, {int partSizeMb = 8}) async {
+    final arena = Arena();
+    try {
+      final errPtr = arena<ffi.Pointer<SfError>>();
+      final dataPtr = arena<ffi.Uint8>(data.length);
+      dataPtr.asTypedList(data.length).setAll(0, data);
+      final res = _native.sfClientUploadMultipart(_handle, path.toNativeUtf8(allocator: arena), dataPtr, data.length, partSizeMb, errPtr);
+      if (res != 0) throw _throwNativeError(_native, errPtr.value);
+    } finally {
+      arena.releaseAll();
+    }
+  }
+
   /// Download data from the specified storage path.
   Future<Uint8List> download(String path) async {
     final arena = Arena();

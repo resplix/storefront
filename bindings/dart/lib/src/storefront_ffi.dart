@@ -74,6 +74,9 @@ typedef SfClientUploadDart = int Function(
   ffi.Pointer<ffi.Pointer<SfError>>
 );
 
+typedef SfClientUploadMultipartNative = ffi.Int32 Function(ffi.Pointer<SfClient>, ffi.Pointer<Utf8>, ffi.Pointer<ffi.Uint8>, ffi.UintPtr, ffi.Uint64, ffi.Pointer<ffi.Pointer<SfError>>);
+typedef SfClientUploadMultipartDart = int Function(ffi.Pointer<SfClient>, ffi.Pointer<Utf8>, ffi.Pointer<ffi.Uint8>, int, int, ffi.Pointer<ffi.Pointer<SfError>>);
+
 typedef SfClientDownloadNative = ffi.Pointer<ffi.Uint8> Function(
   ffi.Pointer<SfClient>,
   ffi.Pointer<Utf8>,
@@ -131,6 +134,7 @@ class StorefrontNative {
   late final SfClientFreeDart sfClientFree = _lookup<ffi.NativeFunction<SfClientFreeNative>>('sf_client_free').asFunction();
   late final SfGeneratePathDart sfGeneratePath = _lookup<ffi.NativeFunction<SfGeneratePathNative>>('sf_generate_path').asFunction();
   late final SfClientUploadDart sfClientUpload = _lookup<ffi.NativeFunction<SfClientUploadNative>>('sf_client_upload').asFunction();
+  late final SfClientUploadMultipartDart sfClientUploadMultipart = _lookup<ffi.NativeFunction<SfClientUploadMultipartNative>>('sf_client_upload_multipart').asFunction();
   late final SfClientDownloadDart sfClientDownload = _lookup<ffi.NativeFunction<SfClientDownloadNative>>('sf_client_download').asFunction();
   late final SfClientDeleteDart sfClientDelete = _lookup<ffi.NativeFunction<SfClientDeleteNative>>('sf_client_delete').asFunction();
   late final SfClientExistsDart sfClientExists = _lookup<ffi.NativeFunction<SfClientExistsNative>>('sf_client_exists').asFunction();
