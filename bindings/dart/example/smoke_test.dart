@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:path/path.dart' as p;
-import 'package:storefront_dart/storefront.dart';
+import 'package:storefront_dart/storefront_dart.dart';
 
 void main() {
   print('--- Storefront Dart v0.5 Smoke Test ---');

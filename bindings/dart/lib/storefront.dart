@@ -1,8 +1,9 @@
+library storefront_dart;
+
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
-import 'package:path/path.dart' as p;
 import 'src/storefront_ffi.dart';
 
 class StorefrontException implements Exception {
@@ -15,13 +16,6 @@ class StorefrontException implements Exception {
 class StorefrontClient {
   late final StorefrontNative _native;
   late final ffi.Pointer<SfClient> _handle;
-
-  // Finalizer to ensure the native handle is freed when the Dart object is GC'd.
-  static final Finalizer<ffi.Pointer<SfClient>> _finalizer = Finalizer((handle) {
-    // We need a way to call sf_client_free here. 
-    // This is tricky with Finalizers since we need the native library to be open.
-    // For v0.5, we'll rely on manual dispose() or a global native instance.
-  });
 
   StorefrontClient._(this._native, this._handle);
 
